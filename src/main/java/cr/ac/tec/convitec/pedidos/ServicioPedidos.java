@@ -3,7 +3,6 @@ package cr.ac.tec.convitec.pedidos;
 import cr.ac.tec.convitec.catalogo.CatalogoGlobal;
 import cr.ac.tec.convitec.catalogo.DisponibilidadSede;
 import cr.ac.tec.convitec.catalogo.InventarioLocal;
-import cr.ac.tec.convitec.catalogo.ReservaPersistida;
 import cr.ac.tec.convitec.mensajeria.RespuestaReserva;
 import cr.ac.tec.convitec.modelo.DetallePedido;
 import cr.ac.tec.convitec.modelo.DetalleVenta;
@@ -14,7 +13,6 @@ import cr.ac.tec.convitec.rutas.SalidasDiarias;
 import cr.ac.tec.convitec.rutas.SolicitudEntrega;
 import cr.ac.tec.convitec.servicios.IGestorPedidos;
 import cr.ac.tec.convitec.servicios.IMensajeria;
-import cr.ac.tec.convitec.servicios.IMensajeriaLiberaciones;
 import cr.ac.tec.convitec.servicios.IServicioRutas;
 
 import java.time.LocalDateTime;
@@ -33,8 +31,6 @@ public class ServicioPedidos implements IGestorPedidos {
     private NodoPendiente primeroPendiente;
     private Pedido[] historial = new Pedido[0];
     private int contadorIds;
-    private OyenteCambiosPedidos oyenteCambios;
-    private OyenteLiberacionesPendientes oyenteLiberaciones;
 
     /** Crea el servicio para una sede con sus dependencias locales y de red. */
     public ServicioPedidos(String nombreSede, String codigoSede, InventarioLocal inventario,
@@ -69,10 +65,6 @@ public class ServicioPedidos implements IGestorPedidos {
             return registrarCancelado(id, destinoLimpio, fecha, motivoValidacion);
         }
 
-        Pedido pedidoEnProceso = new Pedido(id, codigoSede, destinoLimpio, fecha,
-                EstadoPedido.EN_PROCESO, null, new DetallePedido[0], new String[]{codigoSede});
-        guardarEnHistorial(pedidoEnProceso);
-
         Reservacion[] reservasHechas = new Reservacion[agrupadas.length * 5];
         int cantidadReservas = 0;
         DetallePedido[] detalles = new DetallePedido[agrupadas.length * 5];
@@ -94,7 +86,7 @@ public class ServicioPedidos implements IGestorPedidos {
                             : respuesta.getMotivo();
                     break;
                 }
-                reservasHechas[cantidadReservas++] = new Reservacion(codigoSede, producto.getCodigo(), null);
+                reservasHechas[cantidadReservas++] = new Reservacion(codigoSede, producto.getCodigo());
                 detalles[cantidadDetalles++] = crearDetalle(producto, tomarLocal, codigoSede);
                 restante -= tomarLocal;
             }
@@ -133,14 +125,10 @@ public class ServicioPedidos implements IGestorPedidos {
         Pedido pedido = new Pedido(id, codigoSede, destinoLimpio, fecha, EstadoPedido.EN_PROCESO,
                 null, copiarDetalles(detalles, cantidadDetalles), participantes);
 
-        guardarEnHistorial(pedido);
         String advertenciaPublicacion = confirmarReservas(pedido, detalles, cantidadDetalles);
         pedido.confirmar();
-        guardarEnHistorial(pedido);
+        agregarHistorial(pedido);
         agregarPendiente(pedido);
-        if (oyenteLiberaciones != null) {
-            oyenteLiberaciones.limpiarPedido(id);
-        }
         return new ResultadoPedido(true, pedido,
                 advertenciaPublicacion.isEmpty() ? null : advertenciaPublicacion);
     }
@@ -213,7 +201,6 @@ public class ServicioPedidos implements IGestorPedidos {
         pedido.marcarEntregado(fechaHora);
         if (pedido.getEstado() == EstadoPedido.ENTREGADO) {
             quitarPendiente(idPedido.trim());
-            notificarCambios();
         }
     }
 
@@ -254,41 +241,9 @@ public class ServicioPedidos implements IGestorPedidos {
         }
     }
 
-    /** Cancela pedidos que quedaron EN_PROCESO y libera sus reservas locales al recuperar la sede. */
-    public synchronized int recuperarPedidosIncompletos() {
-        int recuperados = 0;
-        for (Pedido pedido : historial) {
-            if (pedido.getEstado() != EstadoPedido.EN_PROCESO) {
-                continue;
-            }
-            ReservaPersistida[] reservas = inventario.exportarReservas();
-            for (ReservaPersistida reserva : reservas) {
-                if (reserva.getIdPedido().equals(pedido.getId())) {
-                    inventario.liberar(pedido.getId(), reserva.getCodigoProducto());
-                }
-            }
-            pedido.cancelar("La sede se reinició antes de completar el pedido");
-            recuperados++;
-        }
-        if (recuperados > 0) {
-            notificarCambios();
-        }
-        return recuperados;
-    }
-
     /** Devuelve el consecutivo actual para persistir la secuencia de identificadores. */
     public synchronized int getContadorIds() {
         return contadorIds;
-    }
-
-    /** Registra el guardado durable del historial y del consecutivo. */
-    public synchronized void establecerOyenteCambios(OyenteCambiosPedidos oyente) {
-        oyenteCambios = oyente;
-    }
-
-    /** Registra en disco las liberaciones remotas antes de solicitar reservas. */
-    public synchronized void establecerOyenteLiberaciones(OyenteLiberacionesPendientes oyente) {
-        oyenteLiberaciones = oyente;
     }
 
     private String motivoValidacion;
@@ -359,12 +314,7 @@ public class ServicioPedidos implements IGestorPedidos {
             consideradas[mejor] = true;
             DisponibilidadSede sede = disponibilidades[mejor];
             int porSolicitar = Math.min(restante, sede.getCantidadDisponible());
-            String idOperacion = crearIdOperacionLiberacion(id, sede.getCodigoSede(), producto.getCodigo());
-            if (oyenteLiberaciones != null) {
-                oyenteLiberaciones.registrar(idOperacion, id, sede.getCodigoSede(), producto.getCodigo());
-            }
-            reservasHechas[cantidadReservas++] =
-                    new Reservacion(sede.getCodigoSede(), producto.getCodigo(), idOperacion);
+            reservasHechas[cantidadReservas++] = new Reservacion(sede.getCodigoSede(), producto.getCodigo());
             RespuestaReserva respuesta;
             try {
                 respuesta = mensajeria.solicitarReserva(sede.getCodigoSede(), id,
@@ -424,10 +374,6 @@ public class ServicioPedidos implements IGestorPedidos {
             try {
                 if (codigoSede.equalsIgnoreCase(reserva.sede)) {
                     inventario.liberar(id, reserva.codigo);
-                } else if (mensajeria instanceof IMensajeriaLiberaciones mensajeriaLiberaciones
-                        && reserva.idOperacion != null) {
-                    mensajeriaLiberaciones.enviarLiberacion(reserva.sede, id, reserva.codigo,
-                            reserva.idOperacion);
                 } else {
                     mensajeria.liberarReserva(reserva.sede, id, reserva.codigo);
                 }
@@ -439,19 +385,12 @@ public class ServicioPedidos implements IGestorPedidos {
         return fallos.toString();
     }
 
-    private String crearIdOperacionLiberacion(String idPedido, String sede, String codigoProducto) {
-        return "LIBERAR-" + codigoSede + "-" + idPedido + "-" + sede + "-" + codigoProducto;
-    }
-
     private ResultadoPedido registrarCancelado(String id, String destino, LocalDateTime fecha, String motivo) {
         String destinoGuardado = destino.isEmpty() ? "Destino inválido" : destino;
-        Pedido pedido = buscarPedidoInterno(id);
-        if (pedido == null) {
-            pedido = new Pedido(id, codigoSede, destinoGuardado, fecha, EstadoPedido.EN_PROCESO,
-                    null, new DetallePedido[0], new String[]{codigoSede});
-        }
+        Pedido pedido = new Pedido(id, codigoSede, destinoGuardado, fecha, EstadoPedido.EN_PROCESO,
+                null, new DetallePedido[0], new String[]{codigoSede});
         pedido.cancelar(motivo == null || motivo.trim().isEmpty() ? "Pedido cancelado" : motivo);
-        guardarEnHistorial(pedido);
+        agregarHistorial(pedido);
         return new ResultadoPedido(false, pedido, pedido.getMotivoCancelacion());
     }
 
@@ -502,17 +441,6 @@ public class ServicioPedidos implements IGestorPedidos {
             System.arraycopy(historial, 0, nuevo, 0, indice);
         }
         historial = nuevo;
-        notificarCambios();
-    }
-
-    private void guardarEnHistorial(Pedido pedido) {
-        int indiceExistente = buscarIndiceHistorial(pedido.getId());
-        if (indiceExistente >= 0) {
-            historial[indiceExistente] = pedido;
-            notificarCambios();
-            return;
-        }
-        agregarHistorial(pedido);
     }
 
     private void agregarPendiente(Pedido pedido) {
@@ -622,19 +550,12 @@ public class ServicioPedidos implements IGestorPedidos {
 
     private String generarId() {
         contadorIds++;
-        notificarCambios();
         String numero = Integer.toString(contadorIds);
         StringBuilder id = new StringBuilder(codigoSede).append('-');
         for (int i = numero.length(); i < 4; i++) {
             id.append('0');
         }
         return id.append(numero).toString();
-    }
-
-    private void notificarCambios() {
-        if (oyenteCambios != null) {
-            oyenteCambios.alCambiar(exportarPedidos(), contadorIds);
-        }
     }
 
     private int buscarLinea(LineaAgrupada[] lineas, int cantidad, String codigo) {
@@ -682,12 +603,10 @@ public class ServicioPedidos implements IGestorPedidos {
     private static final class Reservacion {
         private final String sede;
         private final String codigo;
-        private final String idOperacion;
 
-        private Reservacion(String sede, String codigo, String idOperacion) {
+        private Reservacion(String sede, String codigo) {
             this.sede = sede;
             this.codigo = codigo;
-            this.idOperacion = idOperacion;
         }
     }
 

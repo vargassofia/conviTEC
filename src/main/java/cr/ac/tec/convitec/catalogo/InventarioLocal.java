@@ -12,7 +12,6 @@ public class InventarioLocal implements IInventarioLocal {
     private final CatalogoGlobal catalogo;
     private ArbolAVL<String, Existencia> existencias = new ArbolAVL<>();
     private ArbolAVL<String, Integer> reservas = new ArbolAVL<>();
-    private OyenteCambiosInventario oyenteCambios;
 
     /** Crea un inventario local asociado al catálogo global de esta sede. */
     public InventarioLocal(CatalogoGlobal catalogo) {
@@ -50,7 +49,6 @@ public class InventarioLocal implements IInventarioLocal {
         }
         existencia.reservar(cantidad);
         reservas.insertar(claveReserva, cantidad);
-        notificarCambios();
         return RespuestaReserva.ok(null);
     }
 
@@ -69,7 +67,6 @@ public class InventarioLocal implements IInventarioLocal {
                 existencia.confirmar(cantidad);
             }
             reservas.eliminar(clave);
-            notificarCambios();
         }
         return obtenerDisponibleInterno(codigo);
     }
@@ -91,7 +88,6 @@ public class InventarioLocal implements IInventarioLocal {
             existencia.liberar(cantidad);
         }
         reservas.eliminar(clave);
-        notificarCambios();
     }
 
     /** Agrega stock disponible y crea la existencia local si el producto está en el catálogo. */
@@ -107,7 +103,6 @@ public class InventarioLocal implements IInventarioLocal {
             existencias.insertar(codigo, existencia);
         }
         existencia.agregar(cantidad);
-        notificarCambios();
         return existencia.getCantidadDisponible();
     }
 
@@ -120,7 +115,6 @@ public class InventarioLocal implements IInventarioLocal {
             throw new IllegalArgumentException("El producto " + codigo + " no tiene existencia local");
         }
         existencia.descontar(cantidad);
-        notificarCambios();
         return existencia.getCantidadDisponible();
     }
 
@@ -233,17 +227,6 @@ public class InventarioLocal implements IInventarioLocal {
     /** Devuelve las cantidades del producto localmente reservado para un pedido. */
     public synchronized int getCantidadReservas() {
         return reservas.tamano();
-    }
-
-    /** Registra el guardado durable que se ejecuta tras cada mutación efectiva. */
-    public synchronized void establecerOyenteCambios(OyenteCambiosInventario oyente) {
-        oyenteCambios = oyente;
-    }
-
-    private void notificarCambios() {
-        if (oyenteCambios != null) {
-            oyenteCambios.alCambiar(exportarExistencias(), exportarReservas());
-        }
     }
 
     private void validarTotalesReservados(ArbolAVL<String, Integer> reservasCargadas) {

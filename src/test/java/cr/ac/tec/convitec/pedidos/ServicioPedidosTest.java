@@ -5,7 +5,6 @@ import cr.ac.tec.convitec.catalogo.InventarioLocal;
 import cr.ac.tec.convitec.grafo.ResultadoRuta;
 import cr.ac.tec.convitec.mensajeria.RespuestaReserva;
 import cr.ac.tec.convitec.modelo.EstadoPedido;
-import cr.ac.tec.convitec.modelo.Pedido;
 import cr.ac.tec.convitec.modelo.Producto;
 import cr.ac.tec.convitec.rutas.ParadaEntrega;
 import cr.ac.tec.convitec.rutas.RecorridoEntrega;
@@ -177,50 +176,6 @@ class ServicioPedidosTest {
         assertFalse(resultado.isAceptado());
         assertArrayEquals(new String[]{"liberar:LIB:ALA-0001:B01"}, mensajeria.eventos);
         assertFalse(contieneEvento("confirmar:"));
-    }
-
-    @Test
-    void persisteIntencionAntesDeReservarYLaLimpiaAlConfirmarElPedido() {
-        catalogo.actualizarStock("LIB", "B01", 2);
-        StringBuilder secuencia = new StringBuilder();
-        servicio.establecerOyenteLiberaciones(new OyenteLiberacionesPendientes() {
-            @Override
-            public void registrar(String idOperacion, String idPedido, String sedeDestino,
-                                  String codigoProducto) {
-                secuencia.append("registrar:").append(idOperacion).append(';');
-            }
-
-            @Override
-            public void limpiarPedido(String idPedido) {
-                secuencia.append("limpiar:").append(idPedido).append(';');
-            }
-        });
-
-        ResultadoPedido resultado = servicio.registrarPedido("Centro", new SolicitudLinea[]{
-                new SolicitudLinea("B01", 1)
-        });
-
-        assertTrue(resultado.isAceptado());
-        assertTrue(secuencia.toString().startsWith("registrar:LIBERAR-ALA-ALA-0001-LIB-B01;"));
-        assertTrue(secuencia.toString().endsWith("limpiar:ALA-0001;"));
-    }
-
-    @Test
-    void recuperacionCancelaPedidoEnProcesoYLiberaReservaLocal() {
-        inventario.agregarUnidades("B01", 4);
-        assertTrue(inventario.reservar("ALA-0001", "B01", 2).isExito());
-        Pedido interrumpido = new Pedido("ALA-0001", "ALA", "Centro", LocalDateTime.now(),
-                EstadoPedido.EN_PROCESO, null, new cr.ac.tec.convitec.modelo.DetallePedido[0],
-                new String[]{"ALA"});
-        servicio.cargarPedidos(new Pedido[]{interrumpido}, 1);
-
-        assertEquals(1, servicio.recuperarPedidosIncompletos());
-        assertEquals(EstadoPedido.CANCELADO, servicio.buscarPorId("ALA-0001").getEstado());
-        assertEquals("La sede se reinició antes de completar el pedido",
-                servicio.buscarPorId("ALA-0001").getMotivoCancelacion());
-        assertEquals(4, inventario.obtenerDisponible("B01"));
-        assertEquals(0, inventario.getCantidadReservas());
-        assertEquals(0, servicio.recuperarPedidosIncompletos());
     }
 
     @Test

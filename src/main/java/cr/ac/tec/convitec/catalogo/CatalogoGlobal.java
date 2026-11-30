@@ -9,10 +9,9 @@ public class CatalogoGlobal implements ICatalogoGlobal {
 
     private static final String[] SEDES_VALIDAS = {"ALA", "LIB", "LIM", "SJO"};
 
-    private ArbolAVL<String, Producto> productos = new ArbolAVL<>();
-    private ArbolAVL<String, Integer> existenciasConocidas = new ArbolAVL<>();
+    private final ArbolAVL<String, Producto> productos = new ArbolAVL<>();
+    private final ArbolAVL<String, Integer> existenciasConocidas = new ArbolAVL<>();
     private int mensajesDescartados;
-    private OyenteCambiosCatalogo oyenteCambios;
 
     /** Crea un catálogo global vacío. */
     public CatalogoGlobal() {
@@ -36,11 +35,9 @@ public class CatalogoGlobal implements ICatalogoGlobal {
         String codigo = normalizarCodigo(producto.getCodigo());
         if (productos.contiene(codigo)) {
             productos.actualizar(codigo, producto);
-            notificarCambios();
             return;
         }
         productos.insertar(codigo, producto);
-        notificarCambios();
     }
 
     /** Guarda el stock más reciente; descarta mensajes inválidos sin lanzar excepción. */
@@ -58,7 +55,6 @@ public class CatalogoGlobal implements ICatalogoGlobal {
         } else {
             existenciasConocidas.insertar(clave, cantidadNueva);
         }
-        notificarCambios();
     }
 
     /** Devuelve el último stock conocido para el producto, ordenado por código de sede. */
@@ -116,67 +112,6 @@ public class CatalogoGlobal implements ICatalogoGlobal {
     /** Devuelve la cantidad de mensajes de stock descartados por inválidos. */
     public synchronized int getMensajesDescartados() {
         return mensajesDescartados;
-    }
-
-    /** Devuelve una copia ordenada de todos los productos. */
-    public synchronized Producto[] exportarProductos() {
-        Object[] valores = productos.valoresEnOrden();
-        Producto[] resultado = new Producto[valores.length];
-        for (int i = 0; i < valores.length; i++) {
-            resultado[i] = (Producto) valores[i];
-        }
-        return resultado;
-    }
-
-    /** Devuelve una copia de todas las existencias conocidas por sede. */
-    public synchronized StockConocido[] exportarStocksConocidos() {
-        Object[] claves = existenciasConocidas.clavesEnOrden();
-        StockConocido[] resultado = new StockConocido[claves.length];
-        for (int i = 0; i < claves.length; i++) {
-            String clave = (String) claves[i];
-            int separador = clave.indexOf('|');
-            resultado[i] = new StockConocido(clave.substring(0, separador),
-                    clave.substring(separador + 1), existenciasConocidas.buscar(clave));
-        }
-        return resultado;
-    }
-
-    /** Reemplaza el catálogo y el stock conocido con un estado previamente validado. */
-    public synchronized void cargarEstado(Producto[] productosCargados, StockConocido[] stocksCargados) {
-        if (productosCargados == null || stocksCargados == null) {
-            throw new IllegalArgumentException("Productos y stocks no pueden ser null");
-        }
-        ArbolAVL<String, Producto> nuevosProductos = new ArbolAVL<>();
-        for (Producto producto : productosCargados) {
-            if (producto == null || !nuevosProductos.insertar(normalizarCodigo(producto.getCodigo()), producto)) {
-                throw new IllegalArgumentException("Hay productos nulos o repetidos en el catálogo cargado");
-            }
-        }
-        ArbolAVL<String, Integer> nuevosStocks = new ArbolAVL<>();
-        for (StockConocido stock : stocksCargados) {
-            if (stock == null || !sedeValida(stock.getCodigoSede())
-                    || codigoInvalido(stock.getCodigoProducto()) || stock.getCantidad() < 0) {
-                throw new IllegalArgumentException("Hay un stock conocido inválido");
-            }
-            String clave = crearClaveStock(normalizarSede(stock.getCodigoSede()),
-                    normalizarCodigo(stock.getCodigoProducto()));
-            if (!nuevosStocks.insertar(clave, stock.getCantidad())) {
-                throw new IllegalArgumentException("Hay stocks conocidos duplicados");
-            }
-        }
-        productos = nuevosProductos;
-        existenciasConocidas = nuevosStocks;
-    }
-
-    /** Registra el guardado durable del catálogo y los stocks conocidos. */
-    public synchronized void establecerOyenteCambios(OyenteCambiosCatalogo oyente) {
-        oyenteCambios = oyente;
-    }
-
-    private void notificarCambios() {
-        if (oyenteCambios != null) {
-            oyenteCambios.alCambiar(exportarProductos(), exportarStocksConocidos());
-        }
     }
 
     private boolean sedeValida(String sede) {

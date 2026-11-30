@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -164,22 +163,6 @@ class MensajeriaRabbitIntegracionTest {
 
         ala.liberarReserva("LIM", "P3", "B02");
         assertTrue(esperarHasta(() -> inventarioLIM.getLiberaciones() > antes, 5000), "LIM no recibió el LIBERAR");
-        assertEquals(1, inventarioLIM.stockDe("B02"));
-    }
-
-    @Test
-    void liberacionDurableRecibeAcuseConElMismoCorrelationId() throws InterruptedException {
-        String idOperacion = "LIBERAR-ALA-P-DURABLE-LIM-B02";
-        AtomicReference<String> confirmacion = new AtomicReference<>();
-        ala.establecerOyenteConfirmacionLiberacion(confirmacion::set);
-
-        assertTrue(ala.solicitarReserva("LIM", "P-DURABLE", "B02", 1).isExito());
-        int liberacionesAntes = inventarioLIM.getLiberaciones();
-        ala.enviarLiberacion("LIM", "P-DURABLE", "B02", idOperacion);
-
-        assertTrue(esperarHasta(() -> idOperacion.equals(confirmacion.get()), 5000),
-                "ALA no recibió la confirmación de liberación");
-        assertEquals(liberacionesAntes + 1, inventarioLIM.getLiberaciones());
         assertEquals(1, inventarioLIM.stockDe("B02"));
     }
 
