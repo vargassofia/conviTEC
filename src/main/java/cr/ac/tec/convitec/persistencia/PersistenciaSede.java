@@ -1,523 +1,675 @@
 package cr.ac.tec.convitec.persistencia;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonParseException;
-import cr.ac.tec.convitec.catalogo.CatalogoGlobal;
-import cr.ac.tec.convitec.catalogo.InventarioLocal;
 import cr.ac.tec.convitec.catalogo.ReservaPersistida;
-import cr.ac.tec.convitec.config.SedesConocidas;
+import cr.ac.tec.convitec.catalogo.StockConocido;
 import cr.ac.tec.convitec.modelo.Existencia;
+import cr.ac.tec.convitec.modelo.DetallePedido;
 import cr.ac.tec.convitec.modelo.EstadoPedido;
 import cr.ac.tec.convitec.modelo.Pedido;
 import cr.ac.tec.convitec.modelo.Producto;
-import cr.ac.tec.convitec.modelo.Venta;
-import cr.ac.tec.convitec.pedidos.ServicioPedidos;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 
-/** Persistencia local de una sede; nunca resuelve rutas fuera de su carpeta. */
+/** Persistencia de catálogo y existencias de una sola sede. */
 public final class PersistenciaSede {
-
-    private static final Gson GSON = new Gson();
-    private static final String ARCHIVO_PRODUCTOS = "productos.json";
+    private static final int VERSION = 1;
+    private static final String ARCHIVO_CATALOGO = "catalogo.json";
     private static final String ARCHIVO_INVENTARIO = "inventario.json";
-    private static final String ARCHIVO_RESERVAS = "reservas.json";
     private static final String ARCHIVO_PEDIDOS = "pedidos.json";
-    private static final String ARCHIVO_VENTAS = "ventas.json";
-    private static final String ARCHIVO_STOCK = "stock-conocido.json";
-    private static final String ARCHIVO_META = "meta.json";
+    private static final String ARCHIVO_LIBERACIONES = "liberaciones-pendientes.json";
 
-    private final Path carpeta;
     private final AlmacenArchivos almacen;
-    private final ResultadoCarga resultadoCarga = new ResultadoCarga();
 
-    public PersistenciaSede(String carpetaDatos) {
-        this(carpetaDatos == null ? null : Path.of(carpetaDatos));
+    public PersistenciaSede(String carpeta) {
+        if (carpeta == null || carpeta.isBlank()) {
+            throw new IllegalArgumentException("La carpeta de datos de la sede es obligatoria");
+        }
+        almacen = new AlmacenArchivos(Path.of(carpeta));
     }
 
-    public PersistenciaSede(Path carpetaDatos) {
-        if (carpetaDatos == null) {
-            throw new IllegalArgumentException("La carpeta de datos no puede ser null");
+    public CatalogoCargado cargarCatalogo() {
+        ArchivoCatalogo vacio = new ArchivoCatalogo();
+        ResultadoCarga<ArchivoCatalogo> carga = almacen.cargar(ARCHIVO_CATALOGO,
+                ArchivoCatalogo.class, vacio, PersistenciaSede::catalogoValido);
+        if (!carga.esValido()) {
+            return new CatalogoCargado(new Producto[0], new StockConocido[0],
+                    carga.existia(), false);
         }
-        carpeta = carpetaDatos.toAbsolutePath().normalize();
-        almacen = new AlmacenArchivos(carpeta, resultadoCarga);
-    }
-
-    public void guardarInventario(InventarioLocal inventario) {
-        if (inventario == null) {
-            throw new IllegalArgumentException("El inventario no puede ser null");
-        }
-        Existencia[] existencias;
-        ReservaPersistida[] reservas;
-        synchronized (inventario) {
-            existencias = inventario.exportarExistencias();
-            reservas = inventario.exportarReservas();
-        }
-        synchronized (this) {
-            guardarExistencias(existencias);
-            guardarReservas(reservas);
-        }
-    }
-
-    public synchronized void guardarExistencias(Existencia[] existencias) {
-        RegistroExistencia[] registros = new RegistroExistencia[existencias.length];
-        for (int i = 0; i < existencias.length; i++) {
-            registros[i] = RegistroExistencia.desdeModelo(existencias[i]);
-        }
-        almacen.guardarArreglo(ARCHIVO_INVENTARIO, registros);
-    }
-
-    public void guardarReservas(InventarioLocal inventario) {
-        if (inventario == null) {
-            throw new IllegalArgumentException("El inventario no puede ser null");
-        }
-        ReservaPersistida[] reservas = inventario.exportarReservas();
-        guardarReservas(reservas);
-    }
-
-    public synchronized void guardarReservas(ReservaPersistida[] reservas) {
-        RegistroReserva[] registros = new RegistroReserva[reservas.length];
-        for (int i = 0; i < reservas.length; i++) {
-            registros[i] = RegistroReserva.desdeModelo(reservas[i]);
-        }
-        almacen.guardarArreglo(ARCHIVO_RESERVAS, registros);
-    }
-
-    public void guardarPedidos(ServicioPedidos pedidos) {
-        if (pedidos == null) {
-            throw new IllegalArgumentException("El servicio de pedidos no puede ser null");
-        }
-        Pedido[] modelos;
-        int contadorIds;
-        synchronized (pedidos) {
-            modelos = pedidos.exportarPedidos();
-            contadorIds = pedidos.getContadorIds();
-        }
-        guardarPedidos(modelos, contadorIds);
-    }
-
-    public synchronized void guardarPedidos(Pedido[] pedidos, int contadorIds) {
-        RegistroPedido[] registros = new RegistroPedido[pedidos.length];
-        for (int i = 0; i < pedidos.length; i++) {
-            registros[i] = RegistroPedido.desdeModelo(pedidos[i]);
-        }
-        almacen.guardarArreglo(ARCHIVO_PEDIDOS, registros);
-        guardarMeta(contadorIds);
-    }
-
-    public synchronized void guardarVentas(Venta[] ventas) {
-        RegistroVenta[] registros = new RegistroVenta[ventas.length];
-        for (int i = 0; i < ventas.length; i++) {
-            registros[i] = RegistroVenta.desdeModelo(ventas[i]);
-        }
-        almacen.guardarArreglo(ARCHIVO_VENTAS, registros);
-    }
-
-    public void guardarStockConocido(CatalogoGlobal catalogo) {
-        if (catalogo == null) {
-            throw new IllegalArgumentException("El catálogo no puede ser null");
-        }
-        RegistroStockConocido[] stocks = catalogo.exportarStocksConocidos();
-        synchronized (this) {
-            almacen.guardarArreglo(ARCHIVO_STOCK, stocks);
-        }
-    }
-
-    public synchronized void guardarCatalogo(Producto[] productos) {
-        RegistroProducto[] registros = new RegistroProducto[productos.length];
+        ArchivoCatalogo archivo = carga.getValor();
+        Producto[] productos = new Producto[archivo.productos.length];
         for (int i = 0; i < productos.length; i++) {
-            registros[i] = RegistroProducto.desdeModelo(productos[i]);
+            RegistroProducto registro = archivo.productos[i];
+            productos[i] = new Producto(registro.codigo, registro.nombre, registro.descripcion,
+                    registro.categoria, registro.precio);
         }
-        almacen.guardarArreglo(ARCHIVO_PRODUCTOS, registros);
-    }
-
-    public synchronized void guardarMeta(int contadorIds) {
-        almacen.guardarArreglo(ARCHIVO_META, new RegistroMeta[]{RegistroMeta.desdeModelo(contadorIds)});
-    }
-
-    /** Carga, valida y reconstruye los modelos; los servicios los cargan después en sus AVL/listas. */
-    public synchronized EstadoSede cargarTodo() {
-        Producto[] productos = cargarProductos();
-        RegistroExistencia[] registrosExistencias =
-                almacen.cargarArreglo(ARCHIVO_INVENTARIO, RegistroExistencia[].class);
-        RegistroReserva[] registrosReservas =
-                almacen.cargarArreglo(ARCHIVO_RESERVAS, RegistroReserva[].class);
-        RegistroPedido[] registrosPedidos =
-                almacen.cargarArreglo(ARCHIVO_PEDIDOS, RegistroPedido[].class);
-        RegistroVenta[] registrosVentas =
-                almacen.cargarArreglo(ARCHIVO_VENTAS, RegistroVenta[].class);
-        RegistroStockConocido[] stocks =
-                almacen.cargarArreglo(ARCHIVO_STOCK, RegistroStockConocido[].class);
-        RegistroMeta[] registrosMeta = almacen.cargarArreglo(ARCHIVO_META, RegistroMeta[].class);
-
-        Existencia[] existencias = convertirExistencias(registrosExistencias, productos);
-        ReservaPersistida[] reservas = convertirReservas(registrosReservas, existencias);
-        ReconciliacionReservas reconciliacion = reconciliarReservas(existencias, reservas);
-        existencias = reconciliacion.existencias;
-        reservas = reconciliacion.reservas;
-        Pedido[] pedidos = convertirPedidos(registrosPedidos);
-        Venta[] ventas = convertirVentas(registrosVentas);
-        RegistroStockConocido[] stocksValidos = convertirStocks(stocks, productos);
-        int contadorIds = convertirMeta(registrosMeta);
-        contadorIds = Math.max(contadorIds, mayorConsecutivo(pedidos));
-
-        return new EstadoSede(productos, existencias, reservas, pedidos, ventas, stocksValidos,
-                contadorIds, resultadoCarga);
-    }
-
-    public Path getCarpeta() {
-        return carpeta;
-    }
-
-    public ResultadoCarga getResultadoCarga() {
-        return resultadoCarga;
-    }
-
-    private Producto[] cargarProductos() {
-        Path archivo = carpeta.resolve(ARCHIVO_PRODUCTOS);
-        RegistroProducto[] registros = almacen.cargarArreglo(ARCHIVO_PRODUCTOS, RegistroProducto[].class);
-        if (registros.length == 0) {
-            Producto[] iniciales = cargarCatalogoInicial();
-            if (!Files.exists(archivo) || iniciales.length > 0) {
-                guardarCatalogo(iniciales);
-            }
-            return iniciales;
+        StockConocido[] stocks = new StockConocido[archivo.stocks.length];
+        for (int i = 0; i < stocks.length; i++) {
+            RegistroStock registro = archivo.stocks[i];
+            stocks[i] = new StockConocido(registro.sede, registro.codigo, registro.cantidad);
         }
-        Producto[] productos = new Producto[registros.length];
-        int cantidad = 0;
-        for (int i = 0; i < registros.length; i++) {
-            try {
-                Producto candidato = registros[i] == null ? null : registros[i].haciaModelo();
-                if (candidato == null || existeProducto(productos, cantidad, candidato.getCodigo())) {
-                    throw new PersistenciaException("producto null o código duplicado");
-                }
-                productos[cantidad++] = candidato;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó producto #" + i + ": " + e.getMessage());
-            }
-        }
-        if (cantidad == productos.length) {
-            return productos;
-        }
-        Producto[] validos = new Producto[cantidad];
-        System.arraycopy(productos, 0, validos, 0, cantidad);
-        return validos;
+        return new CatalogoCargado(productos, stocks, true, true);
     }
 
-    private Producto[] cargarCatalogoInicial() {
-        try (InputStream entrada = PersistenciaSede.class.getClassLoader()
-                .getResourceAsStream("catalogo-inicial.json")) {
-            if (entrada == null) {
-                resultadoCarga.agregarAviso("No existe el recurso catalogo-inicial.json; catálogo vacío");
-                return new Producto[0];
-            }
-            RegistroProducto[] registros = GSON.fromJson(
-                    new String(entrada.readAllBytes(), StandardCharsets.UTF_8), RegistroProducto[].class);
-            if (registros == null) {
-                return new Producto[0];
-            }
-            Producto[] productos = new Producto[registros.length];
-            for (int i = 0; i < registros.length; i++) {
-                productos[i] = registros[i].haciaModelo();
-            }
-            resultadoCarga.agregarAviso("Se cargó el catálogo inicial de solo lectura");
-            return productos;
-        } catch (IOException | JsonParseException e) {
-            throw new PersistenciaException("No se pudo cargar catalogo-inicial.json", e);
-        }
+    public InventarioCargado cargarInventario() {
+        return cargarInventario(null);
     }
 
-    private Existencia[] convertirExistencias(RegistroExistencia[] registros, Producto[] productos) {
-        Existencia[] resultado = new Existencia[registros.length];
-        int cantidad = 0;
-        for (int i = 0; i < registros.length; i++) {
-            try {
-                if (registros[i] == null) {
-                    throw new PersistenciaException("registro null");
-                }
-                Existencia existencia = registros[i].haciaModelo();
-                if (!existeProducto(productos, productos.length, existencia.getCodigoProducto())
-                        || existeExistencia(resultado, cantidad, existencia.getCodigoProducto())) {
-                    throw new PersistenciaException("producto inexistente o código duplicado");
-                }
-                resultado[cantidad++] = existencia;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó existencia #" + i + ": " + e.getMessage());
-            }
+    /** Carga inventario y comprueba que cada código exista en el catálogo restaurado. */
+    public InventarioCargado cargarInventario(Producto[] productosCatalogo) {
+        ArchivoInventario vacio = new ArchivoInventario();
+        ResultadoCarga<ArchivoInventario> carga = almacen.cargar(ARCHIVO_INVENTARIO,
+                ArchivoInventario.class, vacio, archivo -> inventarioValido(archivo, productosCatalogo));
+        if (!carga.esValido()) {
+            return new InventarioCargado(new Existencia[0], new ReservaPersistida[0],
+                    carga.existia(), false);
         }
-        return copiar(resultado, cantidad);
-    }
-
-    private ReservaPersistida[] convertirReservas(RegistroReserva[] registros, Existencia[] existencias) {
-        ReservaPersistida[] resultado = new ReservaPersistida[registros.length];
-        int cantidad = 0;
-        for (int i = 0; i < registros.length; i++) {
-            try {
-                if (registros[i] == null) {
-                    throw new PersistenciaException("registro null");
-                }
-                ReservaPersistida reserva = registros[i].haciaModelo();
-                if (!existeExistencia(existencias, existencias.length, reserva.getCodigoProducto())
-                        || existeReserva(resultado, cantidad, reserva.getIdPedido(), reserva.getCodigoProducto())) {
-                    throw new PersistenciaException("reserva duplicada o sin existencia");
-                }
-                resultado[cantidad++] = reserva;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó reserva #" + i + ": " + e.getMessage());
-            }
-        }
-        return copiar(resultado, cantidad);
-    }
-
-    private ReconciliacionReservas reconciliarReservas(Existencia[] existencias,
-                                                        ReservaPersistida[] reservas) {
-        ReservaPersistida[] filtradas = new ReservaPersistida[reservas.length];
-        int cantidad = 0;
-        for (ReservaPersistida reserva : reservas) {
-            long totalPrevio = 0;
-            int reservadasExistencia = obtenerReservado(existencias, reserva.getCodigoProducto());
-            for (int i = 0; i < cantidad; i++) {
-                if (filtradas[i].getCodigoProducto().equalsIgnoreCase(reserva.getCodigoProducto())) {
-                    totalPrevio += filtradas[i].getCantidad();
-                }
-            }
-            if ((long) totalPrevio + reserva.getCantidad() <= reservadasExistencia) {
-                filtradas[cantidad++] = reserva;
-            } else {
-                resultadoCarga.agregarAviso("Se descartó reserva incompatible de "
-                        + reserva.getCodigoProducto() + " para " + reserva.getIdPedido());
-            }
-        }
-        ReservaPersistida[] reservasValidas = copiar(filtradas, cantidad);
-        Existencia[] existenciasConsistentes = new Existencia[existencias.length];
+        ArchivoInventario archivo = carga.getValor();
+        Existencia[] existencias = new Existencia[archivo.existencias.length];
         for (int i = 0; i < existencias.length; i++) {
-            Existencia existencia = existencias[i];
-            long total = 0;
-            for (ReservaPersistida reserva : reservasValidas) {
-                if (reserva.getCodigoProducto().equalsIgnoreCase(existencia.getCodigoProducto())) {
-                    total += reserva.getCantidad();
-                }
-            }
-            if (total < existencia.getCantidadReservada()) {
-                resultadoCarga.agregarAviso("Se liberaron unidades reservadas sin registro para "
-                        + existencia.getCodigoProducto());
-            }
-            int cantidadReservada = (int) total;
-            int disponible = existencia.getCantidadDisponible()
-                    + existencia.getCantidadReservada() - cantidadReservada;
-            existenciasConsistentes[i] = new Existencia(existencia.getCodigoProducto(),
-                    disponible, cantidadReservada);
+            RegistroExistencia registro = archivo.existencias[i];
+            existencias[i] = new Existencia(registro.codigo, registro.disponible, registro.reservado);
         }
-        return new ReconciliacionReservas(existenciasConsistentes, reservasValidas);
+        ReservaPersistida[] reservas = new ReservaPersistida[archivo.reservas.length];
+        for (int i = 0; i < reservas.length; i++) {
+            RegistroReserva registro = archivo.reservas[i];
+            reservas[i] = new ReservaPersistida(registro.pedido, registro.codigo, registro.cantidad);
+        }
+        return new InventarioCargado(existencias, reservas, true, true);
     }
 
-    private Pedido[] convertirPedidos(RegistroPedido[] registros) {
-        Pedido[] resultado = new Pedido[registros.length];
-        int cantidad = 0;
+    public PedidosCargados cargarPedidos() {
+        ArchivoPedidos vacio = new ArchivoPedidos();
+        ResultadoCarga<ArchivoPedidos> carga = almacen.cargar(ARCHIVO_PEDIDOS,
+                ArchivoPedidos.class, vacio, PersistenciaSede::pedidosValido);
+        if (!carga.esValido()) {
+            return new PedidosCargados(new Pedido[0], 0, carga.existia(), false);
+        }
+        RegistroPedido[] registros = carga.getValor().pedidos;
+        Pedido[] pedidos = new Pedido[registros.length];
+        for (int i = 0; i < pedidos.length; i++) {
+            pedidos[i] = registros[i].aPedido();
+        }
+        return new PedidosCargados(pedidos, carga.getValor().consecutivo, true, true);
+    }
+
+    public synchronized void guardarCatalogo(Producto[] productos, StockConocido[] stocks) {
+        if (productos == null || stocks == null) {
+            throw new IllegalArgumentException("Productos y stocks no pueden ser null");
+        }
+        ArchivoCatalogo archivo = new ArchivoCatalogo();
+        archivo.version = VERSION;
+        archivo.productos = new RegistroProducto[productos.length];
+        for (int i = 0; i < productos.length; i++) {
+            Producto producto = productos[i];
+            if (producto == null) {
+                throw new IllegalArgumentException("El catálogo contiene un producto null");
+            }
+            archivo.productos[i] = new RegistroProducto(producto);
+        }
+        archivo.stocks = new RegistroStock[stocks.length];
+        for (int i = 0; i < stocks.length; i++) {
+            StockConocido stock = stocks[i];
+            if (stock == null) {
+                throw new IllegalArgumentException("El catálogo contiene un stock null");
+            }
+            archivo.stocks[i] = new RegistroStock(stock);
+        }
+        if (!catalogoValido(archivo)) {
+            throw new IllegalArgumentException("El catálogo contiene datos inválidos o repetidos");
+        }
+        almacen.guardar(ARCHIVO_CATALOGO, archivo);
+    }
+
+    public synchronized void guardarInventario(Existencia[] existencias, ReservaPersistida[] reservas) {
+        if (existencias == null || reservas == null) {
+            throw new IllegalArgumentException("Existencias y reservas no pueden ser null");
+        }
+        ArchivoInventario archivo = new ArchivoInventario();
+        archivo.version = VERSION;
+        archivo.existencias = new RegistroExistencia[existencias.length];
+        for (int i = 0; i < existencias.length; i++) {
+            if (existencias[i] == null) {
+                throw new IllegalArgumentException("El inventario contiene una existencia null");
+            }
+            archivo.existencias[i] = new RegistroExistencia(existencias[i]);
+        }
+        archivo.reservas = new RegistroReserva[reservas.length];
+        for (int i = 0; i < reservas.length; i++) {
+            if (reservas[i] == null) {
+                throw new IllegalArgumentException("El inventario contiene una reserva null");
+            }
+            archivo.reservas[i] = new RegistroReserva(reservas[i]);
+        }
+        if (!inventarioValido(archivo, null)) {
+            throw new IllegalArgumentException("El inventario contiene datos inválidos o inconsistentes");
+        }
+        almacen.guardar(ARCHIVO_INVENTARIO, archivo);
+    }
+
+    public synchronized void guardarPedidos(Pedido[] pedidos, int consecutivo) {
+        if (pedidos == null || consecutivo < 0) {
+            throw new IllegalArgumentException("Pedidos y consecutivo válido son requeridos");
+        }
+        ArchivoPedidos archivo = new ArchivoPedidos();
+        archivo.version = VERSION;
+        archivo.consecutivo = consecutivo;
+        archivo.pedidos = new RegistroPedido[pedidos.length];
+        for (int i = 0; i < pedidos.length; i++) {
+            if (pedidos[i] == null) {
+                throw new IllegalArgumentException("El historial contiene un pedido null");
+            }
+            archivo.pedidos[i] = new RegistroPedido(pedidos[i]);
+        }
+        if (!pedidosValido(archivo)) {
+            throw new IllegalArgumentException("El historial contiene pedidos inválidos o duplicados");
+        }
+        almacen.guardar(ARCHIVO_PEDIDOS, archivo);
+    }
+
+    /** Registra durablemente una liberación antes de enviar una reserva remota. */
+    public synchronized void registrarLiberacionPendiente(LiberacionPendiente pendiente) {
+        if (pendiente == null) {
+            throw new IllegalArgumentException("La liberación pendiente no puede ser null");
+        }
+        LiberacionPendiente[] pendientes = cargarLiberacionesPendientes();
+        for (LiberacionPendiente existente : pendientes) {
+            if (existente.getIdOperacion().equals(pendiente.getIdOperacion())) {
+                if (!existente.getIdPedido().equals(pendiente.getIdPedido())
+                        || !existente.getSedeDestino().equals(pendiente.getSedeDestino())
+                        || !existente.getCodigoProducto().equals(pendiente.getCodigoProducto())) {
+                    throw new PersistenciaException("El id de operación de liberación ya existe con otros datos");
+                }
+                return;
+            }
+        }
+        LiberacionPendiente[] actualizadas = new LiberacionPendiente[pendientes.length + 1];
+        System.arraycopy(pendientes, 0, actualizadas, 0, pendientes.length);
+        actualizadas[pendientes.length] = pendiente;
+        guardarLiberaciones(actualizadas);
+    }
+
+    /** Devuelve las liberaciones que aún no han recibido confirmación remota. */
+    public synchronized LiberacionPendiente[] cargarLiberacionesPendientes() {
+        ArchivoLiberaciones vacio = new ArchivoLiberaciones();
+        ResultadoCarga<ArchivoLiberaciones> carga = almacen.cargar(ARCHIVO_LIBERACIONES,
+                ArchivoLiberaciones.class, vacio, PersistenciaSede::liberacionesValidas);
+        if (!carga.esValido()) {
+            return new LiberacionPendiente[0];
+        }
+        RegistroLiberacion[] registros = carga.getValor().liberaciones;
+        LiberacionPendiente[] pendientes = new LiberacionPendiente[registros.length];
         for (int i = 0; i < registros.length; i++) {
-            try {
-                if (registros[i] == null) {
-                    throw new PersistenciaException("registro null");
-                }
-                Pedido pedido = registros[i].haciaModelo();
-                if (existePedido(resultado, cantidad, pedido.getId())) {
-                    throw new PersistenciaException("id duplicado");
-                }
-                if ((pedido.getEstado() == EstadoPedido.CONFIRMADO
-                        || pedido.getEstado() == EstadoPedido.ENTREGADO)
-                        && pedido.getDetalles().length == 0) {
-                    throw new PersistenciaException("pedido confirmado/entregado sin detalles");
-                }
-                resultado[cantidad++] = pedido;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó pedido #" + i + ": " + e.getMessage());
-            }
+            RegistroLiberacion registro = registros[i];
+            pendientes[i] = new LiberacionPendiente(registro.idOperacion, registro.idPedido,
+                    registro.sedeDestino, registro.codigoProducto);
         }
-        return copiar(resultado, cantidad);
+        return pendientes;
     }
 
-    private Venta[] convertirVentas(RegistroVenta[] registros) {
-        Venta[] resultado = new Venta[registros.length];
-        int cantidad = 0;
-        for (int i = 0; i < registros.length; i++) {
-            try {
-                if (registros[i] == null) {
-                    throw new PersistenciaException("registro null");
-                }
-                Venta venta = registros[i].haciaModelo();
-                if (existeVenta(resultado, cantidad, venta.getIdPedido())) {
-                    throw new PersistenciaException("venta duplicada para pedido");
-                }
-                resultado[cantidad++] = venta;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó venta #" + i + ": " + e.getMessage());
+    /** Borra una intención solo después de recibir la confirmación de la sede destino. */
+    public synchronized void confirmarLiberacionPendiente(String idOperacion) {
+        if (idOperacion == null || idOperacion.isBlank()) {
+            throw new IllegalArgumentException("El id de operación no puede estar vacío");
+        }
+        LiberacionPendiente[] pendientes = cargarLiberacionesPendientes();
+        int conservar = 0;
+        for (LiberacionPendiente pendiente : pendientes) {
+            if (!pendiente.getIdOperacion().equals(idOperacion)) {
+                conservar++;
             }
         }
-        return copiar(resultado, cantidad);
-    }
-
-    private RegistroStockConocido[] convertirStocks(RegistroStockConocido[] registros, Producto[] productos) {
-        RegistroStockConocido[] resultado = new RegistroStockConocido[registros.length];
-        int cantidad = 0;
-        for (int i = 0; i < registros.length; i++) {
-            try {
-                RegistroStockConocido stock = registros[i];
-                if (stock == null) {
-                    throw new PersistenciaException("registro null");
-                }
-                stock.validar();
-                if (!existeProducto(productos, productos.length, stock.codigoProducto)
-                        || !SedesConocidas.esCodigoValido(stock.codigoSede)
-                        || existeStock(resultado, cantidad, stock.codigoSede, stock.codigoProducto)) {
-                    throw new PersistenciaException("producto inexistente o stock duplicado");
-                }
-                resultado[cantidad++] = stock;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó stock conocido #" + i + ": " + e.getMessage());
+        if (conservar == pendientes.length) {
+            return;
+        }
+        LiberacionPendiente[] actualizadas = new LiberacionPendiente[conservar];
+        int indice = 0;
+        for (LiberacionPendiente pendiente : pendientes) {
+            if (!pendiente.getIdOperacion().equals(idOperacion)) {
+                actualizadas[indice++] = pendiente;
             }
         }
-        RegistroStockConocido[] copia = new RegistroStockConocido[cantidad];
-        System.arraycopy(resultado, 0, copia, 0, cantidad);
-        return copia;
+        guardarLiberaciones(actualizadas);
     }
 
-    private int convertirMeta(RegistroMeta[] registros) {
-        if (registros.length == 0) {
-            return 0;
+    /** Quita las liberaciones de un pedido que terminó confirmado correctamente. */
+    public synchronized void limpiarLiberacionesDelPedido(String idPedido) {
+        if (idPedido == null || idPedido.isBlank()) {
+            throw new IllegalArgumentException("El id del pedido no puede estar vacío");
         }
-        if (registros[0] == null) {
-            resultadoCarga.agregarAviso("Se descartaron metadatos inválidos");
-            return 0;
+        LiberacionPendiente[] pendientes = cargarLiberacionesPendientes();
+        int conservar = 0;
+        for (LiberacionPendiente pendiente : pendientes) {
+            if (!pendiente.getIdPedido().equals(idPedido)) {
+                conservar++;
+            }
+        }
+        if (conservar == pendientes.length) {
+            return;
+        }
+        LiberacionPendiente[] actualizadas = new LiberacionPendiente[conservar];
+        int indice = 0;
+        for (LiberacionPendiente pendiente : pendientes) {
+            if (!pendiente.getIdPedido().equals(idPedido)) {
+                actualizadas[indice++] = pendiente;
+            }
+        }
+        guardarLiberaciones(actualizadas);
+    }
+
+    public AlmacenArchivos getAlmacen() {
+        return almacen;
+    }
+
+    private void guardarLiberaciones(LiberacionPendiente[] pendientes) {
+        ArchivoLiberaciones archivo = new ArchivoLiberaciones();
+        archivo.version = VERSION;
+        archivo.liberaciones = new RegistroLiberacion[pendientes.length];
+        for (int i = 0; i < pendientes.length; i++) {
+            archivo.liberaciones[i] = new RegistroLiberacion(pendientes[i]);
+        }
+        almacen.guardar(ARCHIVO_LIBERACIONES, archivo);
+    }
+
+    private static boolean catalogoValido(ArchivoCatalogo archivo) {
+        if (archivo.version != VERSION || archivo.productos == null || archivo.stocks == null) {
+            return false;
         }
         try {
-            int contador = registros[0].haciaContador();
-            if (registros.length > 1) {
-                resultadoCarga.agregarAviso("Se ignoraron registros meta adicionales");
+            for (int i = 0; i < archivo.productos.length; i++) {
+                RegistroProducto producto = archivo.productos[i];
+                if (producto == null) {
+                    return false;
+                }
+                new Producto(producto.codigo, producto.nombre, producto.descripcion,
+                        producto.categoria, producto.precio);
+                for (int j = 0; j < i; j++) {
+                    if (archivo.productos[j].codigo.equalsIgnoreCase(producto.codigo)) {
+                        return false;
+                    }
+                }
             }
-            return contador;
-        } catch (PersistenciaException e) {
-            resultadoCarga.agregarAviso("Se descartaron metadatos: " + e.getMessage());
-            return 0;
+            for (int i = 0; i < archivo.stocks.length; i++) {
+                RegistroStock stock = archivo.stocks[i];
+                if (stock == null || textoInvalido(stock.sede) || textoInvalido(stock.codigo)
+                        || stock.codigo.contains("|") || stock.cantidad < 0
+                        || !sedeValida(stock.sede)) {
+                    return false;
+                }
+                for (int j = 0; j < i; j++) {
+                    RegistroStock anterior = archivo.stocks[j];
+                    if (anterior.sede.equalsIgnoreCase(stock.sede)
+                            && anterior.codigo.equalsIgnoreCase(stock.codigo)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
-    private int mayorConsecutivo(Pedido[] pedidos) {
-        int mayor = 0;
-        for (Pedido pedido : pedidos) {
-            String id = pedido.getId();
-            int separador = id.lastIndexOf('-');
-            if (separador >= 0) {
-                try {
-                    int numero = Integer.parseInt(id.substring(separador + 1));
-                    mayor = Math.max(mayor, numero);
-                } catch (NumberFormatException ignored) {
-                    // El formato no corresponde a un identificador consecutivo.
+    private static boolean inventarioValido(ArchivoInventario archivo, Producto[] productosCatalogo) {
+        if (archivo.version != VERSION || archivo.existencias == null || archivo.reservas == null) {
+            return false;
+        }
+
+        try {
+            for (int i = 0; i < archivo.existencias.length; i++) {
+                RegistroExistencia registro = archivo.existencias[i];
+                if (registro == null) {
+                    return false;
+                }
+                new Existencia(registro.codigo, registro.disponible, registro.reservado);
+                if (productosCatalogo != null && !contieneProducto(productosCatalogo, registro.codigo)) {
+                    return false;
+                }
+                for (int j = 0; j < i; j++) {
+                    if (archivo.existencias[j].codigo.equalsIgnoreCase(registro.codigo)) {
+                        return false;
+                    }
+                }
+            }
+            for (int i = 0; i < archivo.reservas.length; i++) {
+                RegistroReserva reserva = archivo.reservas[i];
+                if (reserva == null || textoInvalido(reserva.pedido) || textoInvalido(reserva.codigo)
+                        || reserva.pedido.contains("|") || reserva.codigo.contains("|")
+                        || reserva.cantidad <= 0) {
+                    return false;
+                }
+                int indiceExistencia = indiceExistencia(archivo.existencias, reserva.codigo);
+                if (indiceExistencia < 0) {
+                    return false;
+                }
+                for (int j = 0; j < i; j++) {
+                    RegistroReserva anterior = archivo.reservas[j];
+                    if (anterior.pedido.equals(reserva.pedido)
+                            && anterior.codigo.equalsIgnoreCase(reserva.codigo)) {
+                        return false;
+                    }
+                }
+            }
+            for (RegistroExistencia existencia : archivo.existencias) {
+                long totalReservado = 0;
+                for (RegistroReserva reserva : archivo.reservas) {
+                    if (reserva.codigo.equalsIgnoreCase(existencia.codigo)) {
+                        totalReservado += reserva.cantidad;
+                    }
+                }
+                if (totalReservado != existencia.reservado) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static boolean pedidosValido(ArchivoPedidos archivo) {
+        if (archivo.version != VERSION || archivo.consecutivo < 0 || archivo.pedidos == null) {
+            return false;
+        }
+        try {
+            for (int i = 0; i < archivo.pedidos.length; i++) {
+                if (archivo.pedidos[i] == null) {
+                    return false;
+                }
+                Pedido pedido = archivo.pedidos[i].aPedido();
+                for (int j = 0; j < i; j++) {
+                    if (archivo.pedidos[j].id.equals(pedido.getId())) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean liberacionesValidas(ArchivoLiberaciones archivo) {
+        if (archivo.version != VERSION || archivo.liberaciones == null) {
+            return false;
+        }
+        for (int i = 0; i < archivo.liberaciones.length; i++) {
+            RegistroLiberacion registro = archivo.liberaciones[i];
+            if (registro == null || textoInvalido(registro.idOperacion) || textoInvalido(registro.idPedido)
+                    || textoInvalido(registro.codigoProducto) || !sedeValida(registro.sedeDestino)) {
+                return false;
+            }
+            for (int j = 0; j < i; j++) {
+                if (archivo.liberaciones[j].idOperacion.equals(registro.idOperacion)) {
+                    return false;
                 }
             }
         }
-        return mayor;
+        return true;
     }
 
-    private int obtenerReservado(Existencia[] existencias, String codigo) {
-        for (Existencia existencia : existencias) {
-            if (existencia.getCodigoProducto().equalsIgnoreCase(codigo)) {
-                return existencia.getCantidadReservada();
+    private static int indiceExistencia(RegistroExistencia[] existencias, String codigo) {
+        for (int i = 0; i < existencias.length; i++) {
+            if (existencias[i].codigo.equalsIgnoreCase(codigo)) {
+                return i;
             }
         }
-        return 0;
+        return -1;
     }
 
-    private boolean existeProducto(Producto[] arreglo, int cantidad, String codigo) {
-        for (int i = 0; i < cantidad; i++) {
-            if (arreglo[i].getCodigo().equalsIgnoreCase(codigo)) {
+    private static boolean contieneProducto(Producto[] productos, String codigo) {
+        for (Producto producto : productos) {
+            if (producto != null && producto.getCodigo().equalsIgnoreCase(codigo)) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean existeExistencia(Existencia[] arreglo, int cantidad, String codigo) {
-        for (int i = 0; i < cantidad; i++) {
-            if (arreglo[i].getCodigoProducto().equalsIgnoreCase(codigo)) {
-                return true;
-            }
+    private static boolean textoInvalido(String texto) {
+        return texto == null || texto.trim().isEmpty();
+    }
+
+    private static boolean sedeValida(String sede) {
+        return "ALA".equalsIgnoreCase(sede) || "LIB".equalsIgnoreCase(sede)
+                || "LIM".equalsIgnoreCase(sede) || "SJO".equalsIgnoreCase(sede);
+    }
+
+    public static final class CatalogoCargado {
+        private final Producto[] productos;
+        private final StockConocido[] stocks;
+        private final boolean existia;
+        private final boolean valido;
+
+        private CatalogoCargado(Producto[] productos, StockConocido[] stocks,
+                                boolean existia, boolean valido) {
+            this.productos = productos;
+            this.stocks = stocks;
+            this.existia = existia;
+            this.valido = valido;
         }
-        return false;
+
+        public Producto[] getProductos() { return productos.clone(); }
+        public StockConocido[] getStocks() { return stocks.clone(); }
+        public boolean existia() { return existia; }
+        public boolean esValido() { return valido; }
     }
 
-    private boolean existeReserva(ReservaPersistida[] arreglo, int cantidad, String id, String codigo) {
-        for (int i = 0; i < cantidad; i++) {
-            if (arreglo[i].getIdPedido().equals(id)
-                    && arreglo[i].getCodigoProducto().equalsIgnoreCase(codigo)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean existePedido(Pedido[] arreglo, int cantidad, String id) {
-        for (int i = 0; i < cantidad; i++) {
-            if (arreglo[i].getId().equals(id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean existeVenta(Venta[] arreglo, int cantidad, String idPedido) {
-        for (int i = 0; i < cantidad; i++) {
-            if (arreglo[i].getIdPedido().equals(idPedido)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean existeStock(RegistroStockConocido[] arreglo, int cantidad, String sede, String codigo) {
-        for (int i = 0; i < cantidad; i++) {
-            if (arreglo[i].codigoSede.equalsIgnoreCase(sede)
-                    && arreglo[i].codigoProducto.equalsIgnoreCase(codigo)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private Existencia[] copiar(Existencia[] arreglo, int cantidad) {
-        Existencia[] copia = new Existencia[cantidad];
-        System.arraycopy(arreglo, 0, copia, 0, cantidad);
-        return copia;
-    }
-
-    private ReservaPersistida[] copiar(ReservaPersistida[] arreglo, int cantidad) {
-        ReservaPersistida[] copia = new ReservaPersistida[cantidad];
-        System.arraycopy(arreglo, 0, copia, 0, cantidad);
-        return copia;
-    }
-
-    private Pedido[] copiar(Pedido[] arreglo, int cantidad) {
-        Pedido[] copia = new Pedido[cantidad];
-        System.arraycopy(arreglo, 0, copia, 0, cantidad);
-        return copia;
-    }
-
-    private Venta[] copiar(Venta[] arreglo, int cantidad) {
-        Venta[] copia = new Venta[cantidad];
-        System.arraycopy(arreglo, 0, copia, 0, cantidad);
-        return copia;
-    }
-
-    private static final class ReconciliacionReservas {
+    public static final class InventarioCargado {
         private final Existencia[] existencias;
         private final ReservaPersistida[] reservas;
+        private final boolean existia;
+        private final boolean valido;
 
-        private ReconciliacionReservas(Existencia[] existencias, ReservaPersistida[] reservas) {
+        private InventarioCargado(Existencia[] existencias, ReservaPersistida[] reservas,
+                                  boolean existia, boolean valido) {
             this.existencias = existencias;
             this.reservas = reservas;
+            this.existia = existia;
+            this.valido = valido;
+        }
+
+        public Existencia[] getExistencias() {
+            Existencia[] copia = new Existencia[existencias.length];
+            for (int i = 0; i < copia.length; i++) copia[i] = existencias[i].copia();
+            return copia;
+        }
+        public ReservaPersistida[] getReservas() { return reservas.clone(); }
+        public boolean existia() { return existia; }
+        public boolean esValido() { return valido; }
+    }
+
+    public static final class PedidosCargados {
+        private final Pedido[] pedidos;
+        private final int consecutivo;
+        private final boolean existia;
+        private final boolean valido;
+
+        private PedidosCargados(Pedido[] pedidos, int consecutivo, boolean existia, boolean valido) {
+            this.pedidos = pedidos;
+            this.consecutivo = consecutivo;
+            this.existia = existia;
+            this.valido = valido;
+        }
+
+        public Pedido[] getPedidos() {
+            Pedido[] copia = new Pedido[pedidos.length];
+            for (int i = 0; i < copia.length; i++) copia[i] = pedidos[i].copia();
+            return copia;
+        }
+        public int getConsecutivo() { return consecutivo; }
+        public boolean existia() { return existia; }
+        public boolean esValido() { return valido; }
+    }
+
+    private static final class ArchivoCatalogo {
+        int version;
+        RegistroProducto[] productos;
+        RegistroStock[] stocks;
+    }
+
+    private static final class ArchivoInventario {
+        int version;
+        RegistroExistencia[] existencias;
+        RegistroReserva[] reservas;
+    }
+
+    private static final class ArchivoPedidos {
+        int version;
+        int consecutivo;
+        RegistroPedido[] pedidos;
+    }
+
+    private static final class ArchivoLiberaciones {
+        int version;
+        RegistroLiberacion[] liberaciones;
+    }
+
+    private static final class RegistroLiberacion {
+        String idOperacion;
+        String idPedido;
+        String sedeDestino;
+        String codigoProducto;
+
+        RegistroLiberacion() { }
+        RegistroLiberacion(LiberacionPendiente pendiente) {
+            idOperacion = pendiente.getIdOperacion();
+            idPedido = pendiente.getIdPedido();
+            sedeDestino = pendiente.getSedeDestino();
+            codigoProducto = pendiente.getCodigoProducto();
+        }
+    }
+
+    private static final class RegistroProducto {
+        String codigo;
+        String nombre;
+        String descripcion;
+        String categoria;
+        double precio;
+
+        RegistroProducto() { }
+        RegistroProducto(Producto producto) {
+            codigo = producto.getCodigo();
+            nombre = producto.getNombre();
+            descripcion = producto.getDescripcion();
+            categoria = producto.getCategoria();
+            precio = producto.getPrecio();
+        }
+    }
+
+    private static final class RegistroStock {
+        String sede;
+        String codigo;
+        int cantidad;
+
+        RegistroStock() { }
+        RegistroStock(StockConocido stock) {
+            sede = stock.getCodigoSede();
+            codigo = stock.getCodigoProducto();
+            cantidad = stock.getCantidad();
+        }
+    }
+
+    private static final class RegistroExistencia {
+        String codigo;
+        int disponible;
+        int reservado;
+
+        RegistroExistencia() { }
+        RegistroExistencia(Existencia existencia) {
+            codigo = existencia.getCodigoProducto();
+            disponible = existencia.getCantidadDisponible();
+            reservado = existencia.getCantidadReservada();
+        }
+    }
+
+    private static final class RegistroReserva {
+        String pedido;
+        String codigo;
+        int cantidad;
+
+        RegistroReserva() { }
+        RegistroReserva(ReservaPersistida reserva) {
+            pedido = reserva.getIdPedido();
+            codigo = reserva.getCodigoProducto();
+            cantidad = reserva.getCantidad();
+        }
+    }
+
+    private static final class RegistroPedido {
+        String id;
+        String sedeOrigen;
+        String destino;
+        String fechaCreacion;
+        String estado;
+        String motivoCancelacion;
+        String fechaEntrega;
+        String[] sedesParticipantes;
+        RegistroDetallePedido[] detalles;
+
+        RegistroPedido() { }
+        RegistroPedido(Pedido pedido) {
+            id = pedido.getId();
+            sedeOrigen = pedido.getSedeOrigen();
+            destino = pedido.getDestino();
+            fechaCreacion = pedido.getFechaCreacion().toString();
+            estado = pedido.getEstado().name();
+            motivoCancelacion = pedido.getMotivoCancelacion();
+            fechaEntrega = pedido.getFechaEntrega() == null ? null : pedido.getFechaEntrega().toString();
+            sedesParticipantes = pedido.getSedesParticipantes();
+            DetallePedido[] origen = pedido.getDetalles();
+            detalles = new RegistroDetallePedido[origen.length];
+            for (int i = 0; i < origen.length; i++) {
+                detalles[i] = new RegistroDetallePedido(origen[i]);
+            }
+        }
+
+        Pedido aPedido() {
+            if (detalles == null || sedesParticipantes == null || fechaCreacion == null || estado == null) {
+                throw new IllegalArgumentException("Pedido sin estado, fecha o arreglos requeridos");
+            }
+            EstadoPedido estadoPedido = EstadoPedido.valueOf(estado);
+            DetallePedido[] reconstruidos = new DetallePedido[detalles.length];
+            for (int i = 0; i < detalles.length; i++) {
+                RegistroDetallePedido detalle = detalles[i];
+                if (detalle == null) {
+                    throw new IllegalArgumentException("Detalle de pedido null");
+                }
+                reconstruidos[i] = new DetallePedido(detalle.codigo, detalle.nombre, detalle.cantidad,
+                        detalle.precio, detalle.sedeSurtidora);
+            }
+            LocalDateTime entrega = fechaEntrega == null ? null : LocalDateTime.parse(fechaEntrega);
+            if ((estadoPedido == EstadoPedido.ENTREGADO) != (entrega != null)) {
+                throw new IllegalArgumentException("La fecha de entrega no coincide con el estado del pedido");
+            }
+            Pedido pedido = new Pedido(id, sedeOrigen, destino, LocalDateTime.parse(fechaCreacion),
+                    estadoPedido == EstadoPedido.ENTREGADO ? EstadoPedido.CONFIRMADO : estadoPedido,
+                    motivoCancelacion, reconstruidos, sedesParticipantes);
+            if (estadoPedido == EstadoPedido.ENTREGADO) {
+                pedido.marcarEntregado(entrega);
+            }
+            if (estadoPedido == EstadoPedido.CANCELADO
+                    && (motivoCancelacion == null || motivoCancelacion.isBlank())) {
+                throw new IllegalArgumentException("El pedido cancelado no tiene motivo");
+            }
+            return pedido;
+        }
+    }
+
+    private static final class RegistroDetallePedido {
+        String codigo;
+        String nombre;
+        int cantidad;
+        double precio;
+        String sedeSurtidora;
+
+        RegistroDetallePedido() { }
+        RegistroDetallePedido(DetallePedido detalle) {
+            codigo = detalle.getCodigoProducto();
+            nombre = detalle.getNombre();
+            cantidad = detalle.getCantidad();
+            precio = detalle.getPrecioUnitario();
+            sedeSurtidora = detalle.getSedeSurtidora();
         }
     }
 }

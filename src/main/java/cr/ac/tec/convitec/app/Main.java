@@ -1,13 +1,10 @@
 package cr.ac.tec.convitec.app;
 
-import cr.ac.tec.convitec.acceso.ServicioAcceso;
 import cr.ac.tec.convitec.config.ConfigException;
 import cr.ac.tec.convitec.config.ConfigSede;
 import cr.ac.tec.convitec.grafo.GrafoException;
 import cr.ac.tec.convitec.mensajeria.MensajeriaException;
-import cr.ac.tec.convitec.persistencia.PersistenciaException;
-import cr.ac.tec.convitec.web.PedidosFuentePendientes;
-import cr.ac.tec.convitec.web.ServiciosWeb;
+import cr.ac.tec.convitec.web.PendientesDemo;
 import cr.ac.tec.convitec.web.ServidorWeb;
 import cr.ac.tec.convitec.web.ServidorWebException;
 
@@ -15,7 +12,6 @@ import java.io.BufferedReader;
 import java.io.Console;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
-import java.nio.file.Path;
 
 /**
  * Punto de entrada de una sede.
@@ -37,7 +33,7 @@ public final class Main {
         System.exit(ejecutar(args));
     }
 
-    /** Hace todo y devuelve el código de salida (sin stack traces para errores esperables) **/
+    /** Hace todo y devuelve el código de salida (sin stack traces para errores esperables). */
     static int ejecutar(String[] args) {
         ArgumentosSede argumentos;
         try {
@@ -51,8 +47,8 @@ public final class Main {
         Sede sede;
         try {
             config = argumentos.cargarConfiguracion();
-            sede = Sede.crearDesdeConfiguracion(config);
-        } catch (ConfigException | GrafoException | IllegalArgumentException | PersistenciaException e) {
+            sede = Sede.conInventarioReal(config);
+        } catch (ConfigException | GrafoException | IllegalArgumentException e) {
             System.err.println("Error de configuración: " + e.getMessage());
             return 1;
         }
@@ -74,16 +70,12 @@ public final class Main {
 
         // Interfaz web + API REST en config.getPuertoHttp() (LIB 8081, ALA 8082, SJO 8083, LIM 8084).
         // El servidor atiende en su propio hilo; la consola sigue en este.
-        // Las cuentas de la web se guardan en datos/COD/cuentas.json (ver acceso/ServicioAcceso).
-        ServidorWeb servidorWeb;
-        ServicioAcceso acceso;
+        // TODO PERSONA 2: cambiar PendientesDemo por el gestor de pedidos real cuando implemente FuentePendientes.
+        ServidorWeb servidorWeb = new ServidorWeb(config, sede.getGrafo(), sede.getServicioRutas(),
+                new PendientesDemo(config.getNombre()));
         try {
-            acceso = new ServicioAcceso(config.getCodigo(), Path.of(config.getCarpetaDatos()));
-            servidorWeb = new ServidorWeb(new ServiciosWeb(config, sede.getGrafo(), sede.getServicioRutas(),
-                    new PedidosFuentePendientes(sede.getServicioPedidos()), sede.getServicioEntregas(),
-                    sede.getServicioInventario(), sede.getServicioPedidos(), sede.getEstadisticas()), acceso);
             servidorWeb.iniciar();
-        } catch (ServidorWebException | PersistenciaException | IllegalArgumentException e) {
+        } catch (ServidorWebException e) {
             System.err.println("No se pudo iniciar la interfaz web: " + e.getMessage());
             sede.cerrar();
             return 1;
@@ -95,19 +87,8 @@ public final class Main {
         System.out.println("Interfaz web lista: " + servidorWeb.getUrl()
                 + "  (desde otra computadora: http://<IP-de-esta-computadora>:" + config.getPuertoHttp() + ")");
 
-        if (acceso.necesitaInstalacion()) {
-            System.out.println();
-            System.out.println("Esta sede todavía no tiene cuentas para la web.");
-            System.out.println("Abra " + servidorWeb.getUrl() + " y use este código de acceso para crear la primera:");
-            System.out.println();
-            System.out.println("    " + acceso.generarCodigoAcceso() + "    (sirve una sola vez, vence en 60 minutos;"
-                    + " para otro, escriba codigo-acceso)");
-            System.out.println();
-        }
-
         ConsolaSede consola = new ConsolaSede(sede,
                 new BufferedReader(new InputStreamReader(System.in, charsetConsola())), System.out);
-        consola.setGeneradorCodigoAcceso(acceso::generarCodigoAcceso);
         consola.ejecutar();
         apagar(servidorWeb, sede);
         return 0;

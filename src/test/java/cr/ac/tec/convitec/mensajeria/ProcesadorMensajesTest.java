@@ -170,12 +170,16 @@ class ProcesadorMensajesTest {
     @Test
     void liberarLlamaAlInventario() {
         procesador.procesar(Mensaje.solicitarReserva("ALA", "LIM", "P7", "B01", 2));
-        assertNull(procesador.procesar(Mensaje.liberarReserva("ALA", "LIM", "P7", "B01")));
+        Mensaje respuesta = procesador.procesar(Mensaje.liberarReserva("ALA", "LIM", "P7", "B01"));
+        assertEquals(TipoMensaje.RESPUESTA_LIBERACION, respuesta.getTipo());
+        assertTrue(respuesta.isExito());
+        assertEquals("ALA", respuesta.getSedeDestino());
         assertEquals(1, inventario.liberaciones);
         assertEquals(5, inventario.stockDe("B01"));
 
         // Idempotente: liberar otra vez no cambia nada
-        procesador.procesar(Mensaje.liberarReserva("ALA", "LIM", "P7", "B01"));
+        Mensaje repetida = procesador.procesar(Mensaje.liberarReserva("ALA", "LIM", "P7", "B01"));
+        assertTrue(repetida.isExito());
         assertEquals(5, inventario.stockDe("B01"));
     }
 

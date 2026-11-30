@@ -9,7 +9,7 @@ import cr.ac.tec.convitec.servicios.IInventarioLocal;
  *
  * - SOLICITAR_RESERVA   -> inventario.reservar   -> devuelve RESPUESTA_RESERVA (mismo correlationId)
  * - CONFIRMAR_RESERVA   -> inventario.confirmar  -> devuelve ACTUALIZACION_STOCK para difundir
- * - LIBERAR_RESERVA     -> inventario.liberar    -> null
+ * - LIBERAR_RESERVA     -> inventario.liberar    -> RESPUESTA_LIBERACION
  * - ACTUALIZACION_STOCK de otra sede -> catalogo.actualizarStock -> null (la propia se ignora)
  *
  * Un mensaje malo (sin tipo, para otra sede, con datos faltantes) se IGNORA y se registra en
@@ -39,7 +39,7 @@ public class ProcesadorMensajes {
     /**
      * Procesa un mensaje entrante.
      *
-     * @return el mensaje a enviar (RESPUESTA_RESERVA o ACTUALIZACION_STOCK), o null si no hay que enviar nada.
+     * @return el mensaje a enviar (respuesta de reserva, liberación o actualización), o null.
      */
     public Mensaje procesar(Mensaje mensaje) {
         if (mensaje == null) {
@@ -60,8 +60,7 @@ public class ProcesadorMensajes {
             case CONFIRMAR_RESERVA:
                 return procesarConfirmacion(mensaje);
             case LIBERAR_RESERVA:
-                procesarLiberacion(mensaje);
-                return null;
+                return procesarLiberacion(mensaje);
             case ACTUALIZACION_STOCK:
                 procesarActualizacion(mensaje);
                 return null;
@@ -109,14 +108,16 @@ public class ProcesadorMensajes {
         }
     }
 
-    private void procesarLiberacion(Mensaje m) {
+    private Mensaje procesarLiberacion(Mensaje m) {
         if (!esParaMi(m) || faltanDatosDePedido(m)) {
-            return;
+            return null;
         }
         try {
             inventario.liberar(m.getIdPedido(), m.getCodigoProducto());
+            return Mensaje.respuestaLiberacion(m, codigoSede, true, null);
         } catch (RuntimeException e) {
             registrar("error al liberar: " + e.getMessage(), m);
+            return Mensaje.respuestaLiberacion(m, codigoSede, false, e.getMessage());
         }
     }
 

@@ -1,32 +1,37 @@
 package cr.ac.tec.convitec.entregas;
 
+import cr.ac.tec.convitec.modelo.DetalleVenta;
 import cr.ac.tec.convitec.modelo.Venta;
 import cr.ac.tec.convitec.persistencia.AlmacenArchivos;
-import cr.ac.tec.convitec.persistencia.PersistenciaException;
-import cr.ac.tec.convitec.persistencia.RegistroVenta;
+import cr.ac.tec.convitec.persistencia.PersistenciaSede;
 import cr.ac.tec.convitec.persistencia.ResultadoCarga;
 import cr.ac.tec.convitec.servicios.IRepositorioVentas;
 
-import java.nio.file.Path;
+import java.time.LocalDateTime;
 
-/** Repositorio local de ventas respaldado por ventas.json. */
+/** Repositorio de ventas durable en la carpeta local de una sede. */
 public final class RepositorioVentasArchivo implements IRepositorioVentas {
-
+    private static final int VERSION = 1;
     private final AlmacenArchivos almacen;
-    private final ResultadoCarga resultadoCarga;
     private Venta[] ventas;
 
-    public RepositorioVentasArchivo(String carpetaDatos) {
-        this(carpetaDatos == null ? null : Path.of(carpetaDatos));
-    }
-
-    public RepositorioVentasArchivo(Path carpetaDatos) {
-        if (carpetaDatos == null) {
-            throw new IllegalArgumentException("La carpeta de datos no puede ser null");
+    public RepositorioVentasArchivo(PersistenciaSede persistencia) {
+        if (persistencia == null) {
+            throw new IllegalArgumentException("La persistencia de sede no puede ser null");
         }
-        resultadoCarga = new ResultadoCarga();
-        almacen = new AlmacenArchivos(carpetaDatos, resultadoCarga);
-        ventas = cargarVentas();
+        almacen = persistencia.getAlmacen();
+        ArchivoVentas vacio = new ArchivoVentas();
+        ResultadoCarga<ArchivoVentas> carga = almacen.cargar("ventas.json", ArchivoVentas.class,
+                vacio, RepositorioVentasArchivo::valido);
+        if (!carga.esValido()) {
+            ventas = new Venta[0];
+            return;
+        }
+        RegistroVenta[] registros = carga.getValor().ventas;
+        ventas = new Venta[registros.length];
+        for (int i = 0; i < ventas.length; i++) {
+            ventas[i] = registros[i].aVenta();
+        }
     }
 
     @Override
@@ -35,25 +40,19 @@ public final class RepositorioVentasArchivo implements IRepositorioVentas {
             throw new IllegalArgumentException("No se puede guardar una venta nula.");
         }
         if (buscarPorIdPedido(venta.getIdPedido()) != null) {
-            throw new IllegalStateException("El pedido '" + venta.getIdPedido()
-                    + "' ya tiene una venta guardada.");
+            throw new IllegalStateException("El pedido '" + venta.getIdPedido() + "' ya tiene una venta guardada.");
         }
-        Venta[] nuevasVentas = new Venta[ventas.length + 1];
-        System.arraycopy(ventas, 0, nuevasVentas, 0, ventas.length);
-        nuevasVentas[ventas.length] = venta;
-        RegistroVenta[] registros = new RegistroVenta[nuevasVentas.length];
-        for (int i = 0; i < nuevasVentas.length; i++) {
-            registros[i] = RegistroVenta.desdeModelo(nuevasVentas[i]);
-        }
-        almacen.guardarArreglo("ventas.json", registros);
-        ventas = nuevasVentas;
+        Venta[] nuevas = new Venta[ventas.length + 1];
+        System.arraycopy(ventas, 0, nuevas, 0, ventas.length);
+        nuevas[ventas.length] = venta;
+        ArchivoVentas archivo = desdeVentas(nuevas);
+        almacen.guardar("ventas.json", archivo);
+        ventas = nuevas;
     }
 
     @Override
     public synchronized Venta[] listar() {
-        Venta[] copia = new Venta[ventas.length];
-        System.arraycopy(ventas, 0, copia, 0, ventas.length);
-        return copia;
+        return ventas.clone();
     }
 
     @Override
@@ -70,41 +69,100 @@ public final class RepositorioVentasArchivo implements IRepositorioVentas {
         return null;
     }
 
-    public synchronized int getCantidad() {
-        return ventas.length;
+    private static ArchivoVentas desdeVentas(Venta[] ventas) {
+        ArchivoVentas archivo = new ArchivoVentas();
+        archivo.version = VERSION;
+        archivo.ventas = new RegistroVenta[ventas.length];
+        for (int i = 0; i < ventas.length; i++) {
+            archivo.ventas[i] = new RegistroVenta(ventas[i]);
+        }
+        return archivo;
     }
 
-    public synchronized String[] getAvisosCarga() {
-        return resultadoCarga.getAvisos();
-    }
-
-    private Venta[] cargarVentas() {
-        RegistroVenta[] registros = almacen.cargarArreglo("ventas.json", RegistroVenta[].class);
-        Venta[] cargadas = new Venta[registros.length];
-        int cantidad = 0;
-        for (int i = 0; i < registros.length; i++) {
-            try {
-                if (registros[i] == null) {
-                    throw new PersistenciaException("registro null");
+    private static boolean valido(ArchivoVentas archivo) {
+        if (archivo.version != VERSION || archivo.ventas == null) {
+            return false;
+        }
+        try {
+            for (int i = 0; i < archivo.ventas.length; i++) {
+                if (archivo.ventas[i] == null) {
+                    return false;
                 }
-                Venta venta = registros[i].haciaModelo();
-                boolean duplicada = false;
-                for (int j = 0; j < cantidad; j++) {
-                    if (cargadas[j].getIdPedido().equals(venta.getIdPedido())) {
-                        duplicada = true;
-                        break;
+                Venta venta = archivo.ventas[i].aVenta();
+                for (int j = 0; j < i; j++) {
+                    if (archivo.ventas[j].pedido.equals(venta.getIdPedido())
+                            || archivo.ventas[j].id.equals(venta.getIdVenta())) {
+                        return false;
                     }
                 }
-                if (duplicada) {
-                    throw new PersistenciaException("pedido con venta duplicada");
-                }
-                cargadas[cantidad++] = venta;
-            } catch (PersistenciaException e) {
-                resultadoCarga.agregarAviso("Se descartó venta #" + i + ": " + e.getMessage());
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static final class ArchivoVentas {
+        int version;
+        RegistroVenta[] ventas;
+    }
+
+    private static final class RegistroVenta {
+        String id;
+        String pedido;
+        String sede;
+        String destino;
+        String fechaHora;
+        String horaSalida;
+        RegistroDetalleVenta[] detalles;
+        int tiempoTraslado;
+
+        RegistroVenta() { }
+        RegistroVenta(Venta venta) {
+            id = venta.getIdVenta();
+            pedido = venta.getIdPedido();
+            sede = venta.getSede();
+            destino = venta.getDestino();
+            fechaHora = venta.getFechaHora().toString();
+            horaSalida = venta.getHoraSalida();
+            tiempoTraslado = venta.getTiempoTraslado();
+            DetalleVenta[] origen = venta.getDetalles();
+            detalles = new RegistroDetalleVenta[origen.length];
+            for (int i = 0; i < origen.length; i++) {
+                detalles[i] = new RegistroDetalleVenta(origen[i]);
             }
         }
-        Venta[] resultado = new Venta[cantidad];
-        System.arraycopy(cargadas, 0, resultado, 0, cantidad);
-        return resultado;
+
+        Venta aVenta() {
+            if (detalles == null || fechaHora == null) {
+                throw new IllegalArgumentException("Venta sin fecha o detalles");
+            }
+            DetalleVenta[] reconstruidos = new DetalleVenta[detalles.length];
+            for (int i = 0; i < detalles.length; i++) {
+                RegistroDetalleVenta detalle = detalles[i];
+                if (detalle == null) {
+                    throw new IllegalArgumentException("Detalle de venta null");
+                }
+                reconstruidos[i] = new DetalleVenta(detalle.codigo, detalle.nombre,
+                        detalle.cantidad, detalle.precio);
+            }
+            return new Venta(id, pedido, sede, destino, LocalDateTime.parse(fechaHora),
+                    horaSalida, reconstruidos, tiempoTraslado);
+        }
+    }
+
+    private static final class RegistroDetalleVenta {
+        String codigo;
+        String nombre;
+        int cantidad;
+        double precio;
+
+        RegistroDetalleVenta() { }
+        RegistroDetalleVenta(DetalleVenta detalle) {
+            codigo = detalle.getCodigoProducto();
+            nombre = detalle.getNombreProducto();
+            cantidad = detalle.getCantidad();
+            precio = detalle.getPrecioUnitario();
+        }
     }
 }

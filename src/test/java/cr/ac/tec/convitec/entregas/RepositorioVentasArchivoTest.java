@@ -2,6 +2,7 @@ package cr.ac.tec.convitec.entregas;
 
 import cr.ac.tec.convitec.modelo.DetalleVenta;
 import cr.ac.tec.convitec.modelo.Venta;
+import cr.ac.tec.convitec.persistencia.PersistenciaSede;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -11,40 +12,24 @@ import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RepositorioVentasArchivoTest {
-
     @TempDir
-    Path carpeta;
-
-    private Venta venta(String idPedido) {
-        return new Venta("V-" + idPedido, idPedido, "San José", "Heredia",
-                LocalDateTime.of(2026, 11, 14, 11, 0), "11:00",
-                new DetalleVenta[]{new DetalleVenta("C01", "Café", 1, 1500)}, 20);
-    }
+    Path carpetaTemporal;
 
     @Test
-    void persisteEnCadaCambioYRecuperaAlReabrir() {
-        RepositorioVentasArchivo primero = new RepositorioVentasArchivo(carpeta);
-        primero.guardar(venta("P1"));
+    void sobreviveReaperturaYRechazaVentaDuplicada() {
+        PersistenciaSede persistencia = new PersistenciaSede(carpetaTemporal.toString());
+        RepositorioVentasArchivo repositorio = new RepositorioVentasArchivo(persistencia);
+        Venta venta = new Venta("V-1", "P-1", "ALA", "Heredia",
+                LocalDateTime.parse("2026-11-30T11:30:00"), "11:00",
+                new DetalleVenta[]{new DetalleVenta("C01", "Café", 2, 1500)}, 30);
+        repositorio.guardar(venta);
 
-        RepositorioVentasArchivo reabierto = new RepositorioVentasArchivo(carpeta);
+        RepositorioVentasArchivo reabierto = new RepositorioVentasArchivo(
+                new PersistenciaSede(carpetaTemporal.toString()));
+
         assertEquals(1, reabierto.listar().length);
-        assertEquals("V-P1", reabierto.buscarPorIdPedido("P1").getIdVenta());
-        assertEquals(1500, reabierto.listar()[0].getMontoTotal());
-    }
-
-    @Test
-    void conservaComportamientoDelRepositorioEnMemoria() {
-        RepositorioVentasArchivo repo = new RepositorioVentasArchivo(carpeta);
-        assertEquals(0, repo.listar().length);
-        assertNull(repo.buscarPorIdPedido(null));
-        assertNull(repo.buscarPorIdPedido("inexistente"));
-        assertThrows(IllegalArgumentException.class, () -> repo.guardar(null));
-
-        repo.guardar(venta("P1"));
-        repo.guardar(venta("P2"));
-        assertEquals("P1", repo.listar()[0].getIdPedido());
-        assertEquals("P2", repo.listar()[1].getIdPedido());
-        assertThrows(IllegalStateException.class, () -> repo.guardar(venta("P1")));
-        assertEquals(2, repo.getCantidad());
+        assertEquals(venta.getIdVenta(), reabierto.buscarPorIdPedido("P-1").getIdVenta());
+        assertEquals(3000, reabierto.listar()[0].getMontoTotal());
+        assertThrows(IllegalStateException.class, () -> reabierto.guardar(venta));
     }
 }

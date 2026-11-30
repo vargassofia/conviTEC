@@ -1,131 +1,129 @@
 package cr.ac.tec.convitec.persistencia;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.charset.CharacterCodingException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.function.Predicate;
 
-/** Lectura y escritura atómica de archivos JSON que contienen arreglos. */
+/** Almacén JSON local con reemplazo atómico y apartamiento de archivos inválidos. */
 public final class AlmacenArchivos {
-
-    private static final Gson GSON = new Gson();
     private static final DateTimeFormatter SUFIJO_CORRUPCION =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
 
     private final Path carpeta;
-    private final ResultadoCarga resultadoCarga;
+    private final Gson gson = new Gson();
 
     public AlmacenArchivos(Path carpeta) {
-        this(carpeta, new ResultadoCarga());
-    }
-
-    public AlmacenArchivos(Path carpeta, ResultadoCarga resultadoCarga) {
-        if (carpeta == null || resultadoCarga == null) {
-            throw new IllegalArgumentException("La carpeta y el resultado de carga son obligatorios");
+        if (carpeta == null) {
+            throw new IllegalArgumentException("La carpeta de datos no puede ser null");
         }
         this.carpeta = carpeta.toAbsolutePath().normalize();
-        this.resultadoCarga = resultadoCarga;
+        limpiarTemporales();
     }
 
-    public synchronized <T> void guardarArreglo(String nombre, T[] datos) {
-        Path destino = resolver(nombre);
-        if (datos == null) {
-            throw new IllegalArgumentException("El arreglo a guardar no puede ser null");
+    public Path getCarpeta() {
+        return carpeta;
+    }
+
+    public synchronized <T> ResultadoCarga<T> cargar(String nombre, Class<T> tipo, T vacio,
+                                                        Predicate<T> validador) {
+        Path archivo = resolver(nombre);
+        boolean existia = Files.exists(archivo);
+        if (!existia) {
+            return new ResultadoCarga<>(vacio, false, false);
         }
+        String contenido;
+        try {
+            contenido = Files.readString(archivo, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new PersistenciaException("No se pudo leer " + archivo + ": " + e.getMessage(), e);
+        }
+        try {
+            T valor = gson.fromJson(contenido, tipo);
+            if (valor == null || !validador.test(valor)) {
+                throw new JsonParseException("El contenido no cumple el formato esperado");
+            }
+            return new ResultadoCarga<>(valor, true, true);
+        } catch (RuntimeException e) {
+            apartarDanado(archivo, e);
+            return new ResultadoCarga<>(vacio, true, false);
+        }
+    }
+
+    public synchronized void guardar(String nombre, Object valor) {
+        if (valor == null) {
+            throw new IllegalArgumentException("No se puede guardar un valor null");
+        }
+        Path destino = resolver(nombre);
         Path temporal = destino.resolveSibling(destino.getFileName() + ".tmp");
         try {
             Files.createDirectories(carpeta);
-            Files.writeString(temporal, GSON.toJson(datos), StandardCharsets.UTF_8);
+            Files.writeString(temporal, gson.toJson(valor), StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
             try {
                 Files.move(temporal, destino, StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch (IOException | SecurityException e) {
+        } catch (IOException e) {
             throw new PersistenciaException("No se pudo guardar " + destino + ": " + e.getMessage(), e);
+        } finally {
+            try {
+                Files.deleteIfExists(temporal);
+            } catch (IOException ignored) {
+                // El siguiente arranque vuelve a eliminar temporales sobrantes.
+            }
         }
-    }
-
-    public synchronized <T> T[] cargarArreglo(String nombre, Class<T[]> tipo) {
-        if (tipo == null || !tipo.isArray()) {
-            throw new IllegalArgumentException("El tipo de carga debe ser un arreglo");
-        }
-        Path archivo = resolver(nombre);
-        Path temporal = archivo.resolveSibling(archivo.getFileName() + ".tmp");
-        try {
-            if (Files.exists(temporal)) {
-                Files.delete(temporal);
-                resultadoCarga.agregarAviso("Se descartó el temporal incompleto " + temporal.getFileName());
-            }
-            if (!Files.exists(archivo)) {
-                resultadoCarga.agregarAviso("No existe " + archivo.getFileName() + "; se inicia vacío");
-                return arregloVacio(tipo);
-            }
-            String json = Files.readString(archivo, StandardCharsets.UTF_8);
-            if (json.isBlank()) {
-                throw new JsonParseException("El archivo está vacío");
-            }
-            JsonElement elemento = JsonParser.parseString(json);
-            if (!elemento.isJsonArray()) {
-                throw new JsonParseException("Se esperaba un arreglo JSON");
-            }
-            T[] datos = GSON.fromJson(elemento, tipo);
-            if (datos == null) {
-                throw new JsonParseException("El contenido no coincide con el tipo esperado");
-            }
-            return datos;
-        } catch (CharacterCodingException e) {
-            renombrarCorrupto(archivo, new JsonParseException("El archivo no contiene UTF-8 válido", e));
-            return arregloVacio(tipo);
-        } catch (IOException | SecurityException e) {
-            throw new PersistenciaException("No se pudo leer " + archivo + ": " + e.getMessage(), e);
-        } catch (JsonParseException | IllegalStateException e) {
-            renombrarCorrupto(archivo, e);
-            return arregloVacio(tipo);
-        }
-    }
-
-    public synchronized ResultadoCarga getResultadoCarga() {
-        return resultadoCarga;
     }
 
     private Path resolver(String nombre) {
-        if (nombre == null || nombre.trim().isEmpty()) {
-            throw new IllegalArgumentException("El nombre del archivo no puede ser vacío");
+        if (nombre == null || !nombre.matches("[A-Za-z0-9._-]+\\.json")) {
+            throw new IllegalArgumentException("Nombre de archivo JSON inválido: " + nombre);
         }
-        Path ruta = carpeta.resolve(nombre).normalize();
-        if (!ruta.getParent().equals(carpeta)) {
-            throw new IllegalArgumentException("El archivo debe estar directamente en la carpeta de la sede");
+        Path archivo = carpeta.resolve(nombre).normalize();
+        if (!archivo.getParent().equals(carpeta)) {
+            throw new IllegalArgumentException("El archivo debe permanecer dentro de la carpeta de la sede");
         }
-        return ruta;
+        return archivo;
     }
 
-    private void renombrarCorrupto(Path archivo, RuntimeException causa) {
-        String fecha = LocalDateTime.now().format(SUFIJO_CORRUPCION);
-        Path respaldo = archivo.resolveSibling(archivo.getFileName() + ".corrupto-" + fecha);
+    private void limpiarTemporales() {
+        if (!Files.isDirectory(carpeta)) {
+            return;
+        }
+        try (DirectoryStream<Path> temporales = Files.newDirectoryStream(carpeta, "*.json.tmp")) {
+            for (Path temporal : temporales) {
+                Files.deleteIfExists(temporal);
+            }
+        } catch (IOException e) {
+            throw new PersistenciaException("No se pudieron limpiar temporales en " + carpeta, e);
+        }
+    }
+
+    private void apartarDanado(Path archivo, Exception causa) {
+        String marca = LocalDateTime.now().format(SUFIJO_CORRUPCION);
+        Path respaldo = archivo.resolveSibling(archivo.getFileName() + ".danado-" + marca);
+        int intento = 1;
+        while (Files.exists(respaldo)) {
+            respaldo = archivo.resolveSibling(archivo.getFileName() + ".danado-" + marca + "-" + intento++);
+        }
         try {
-            Files.move(archivo, respaldo, StandardCopyOption.REPLACE_EXISTING);
-            resultadoCarga.agregarAviso("Archivo dañado " + archivo.getFileName() + " renombrado a "
-                    + respaldo.getFileName() + ": " + causa.getMessage());
-        } catch (IOException | SecurityException e) {
-            throw new PersistenciaException("No se pudo aislar el archivo dañado " + archivo + ": "
-                    + e.getMessage(), e);
+            Files.move(archivo, respaldo);
+            System.err.println("Aviso: archivo JSON dañado apartado como " + respaldo.getFileName()
+                    + "; se inicia con datos vacíos. " + causa.getMessage());
+        } catch (IOException e) {
+            throw new PersistenciaException("No se pudo apartar el archivo dañado " + archivo, e);
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T> T[] arregloVacio(Class<T[]> tipo) {
-        return (T[]) java.lang.reflect.Array.newInstance(tipo.getComponentType(), 0);
     }
 }

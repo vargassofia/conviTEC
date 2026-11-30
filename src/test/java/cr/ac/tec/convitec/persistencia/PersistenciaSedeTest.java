@@ -1,123 +1,104 @@
 package cr.ac.tec.convitec.persistencia;
 
-import cr.ac.tec.convitec.catalogo.CatalogoGlobal;
-import cr.ac.tec.convitec.catalogo.InventarioLocal;
 import cr.ac.tec.convitec.catalogo.ReservaPersistida;
-import cr.ac.tec.convitec.modelo.DetallePedido;
-import cr.ac.tec.convitec.modelo.DetalleVenta;
-import cr.ac.tec.convitec.modelo.EstadoPedido;
+import cr.ac.tec.convitec.catalogo.StockConocido;
 import cr.ac.tec.convitec.modelo.Existencia;
-import cr.ac.tec.convitec.modelo.Pedido;
 import cr.ac.tec.convitec.modelo.Producto;
-import cr.ac.tec.convitec.modelo.Venta;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class PersistenciaSedeTest {
-
     @TempDir
-    Path carpeta;
+    Path carpetaTemporal;
 
     @Test
-    void primerArranqueCargaCatalogoInicialYRestoVacio() {
-        EstadoSede estado = new PersistenciaSede(carpeta).cargarTodo();
+    void guardaYCargaCatalogoInventarioYReservasTrasCrearOtraInstancia() {
+        PersistenciaSede primera = new PersistenciaSede(carpetaTemporal.resolve("ALA").toString());
+        Producto producto = new Producto("C01", "Café", "Tueste medio", "Bebidas", 1500);
+        primera.guardarCatalogo(new Producto[]{producto},
+                new StockConocido[]{new StockConocido("ALA", "C01", 8)});
+        primera.guardarInventario(new Existencia[]{new Existencia("C01", 6, 2)},
+                new ReservaPersistida[]{new ReservaPersistida("P-1", "C01", 2)});
 
-        assertTrue(estado.getProductos().length > 0);
-        assertEquals(0, estado.getExistencias().length);
-        assertEquals(0, estado.getReservas().length);
-        assertEquals(0, estado.getPedidos().length);
-        assertEquals(0, estado.getVentas().length);
-        assertTrue(carpeta.resolve("productos.json").toFile().exists());
+        PersistenciaSede reabierta = new PersistenciaSede(carpetaTemporal.resolve("ALA").toString());
+        PersistenciaSede.CatalogoCargado catalogo = reabierta.cargarCatalogo();
+        PersistenciaSede.InventarioCargado inventario = reabierta.cargarInventario(catalogo.getProductos());
+
+        assertTrue(catalogo.existia());
+        assertTrue(catalogo.esValido());
+        assertEquals("Café", catalogo.getProductos()[0].getNombre());
+        assertEquals(1500, catalogo.getProductos()[0].getPrecio());
+        assertEquals(8, catalogo.getStocks()[0].getCantidad());
+        assertTrue(inventario.esValido());
+        assertEquals(new Existencia("C01", 6, 2), inventario.getExistencias()[0]);
+        assertEquals("P-1", inventario.getReservas()[0].getIdPedido());
     }
 
     @Test
-    void exportaYCargaInventarioReservasCatalogoPedidosVentasYStock() {
-        Producto producto = new Producto("C01", "Café", "", "Bebidas", 1500);
-        CatalogoGlobal catalogo = new CatalogoGlobal(new Producto[]{producto});
-        catalogo.actualizarStock("LIB", "C01", 8);
-        InventarioLocal inventario = new InventarioLocal(catalogo);
-        inventario.agregarUnidades("C01", 5);
-        inventario.reservar("ALA-0001", "C01", 2);
+    void archivoCorruptoSeApartaYTemporalSobranteSeIgnora() throws IOException {
+        Path carpeta = carpetaTemporal.resolve("sede-corrupta");
+        Files.createDirectories(carpeta);
+        Files.writeString(carpeta.resolve("catalogo.json"), "{ no es json");
+        Files.writeString(carpeta.resolve("inventario.json.tmp"), "{\"version\":1}");
 
-        DetallePedido detallePedido = new DetallePedido("C01", "Café", 1, 1500, "ALA");
-        Pedido pedido = new Pedido("ALA-0001", "ALA", "Heredia",
-                LocalDateTime.parse("2026-11-26T10:00:00"), EstadoPedido.CONFIRMADO,
-                null, new DetallePedido[]{detallePedido}, new String[]{"ALA"});
-        DetalleVenta detalleVenta = new DetalleVenta("C01", "Café", 1, 1500);
-        Venta venta = new Venta("V-ALA-0001", "ALA-0001", "Alajuela", "Heredia",
-                LocalDateTime.parse("2026-11-26T11:00:00"), "11:00",
-                new DetalleVenta[]{detalleVenta}, 20);
-        PersistenciaSede persistencia = new PersistenciaSede(carpeta);
-        persistencia.guardarCatalogo(new Producto[]{producto});
-        persistencia.guardarInventario(inventario);
-        persistencia.guardarStockConocido(catalogo);
-        persistencia.guardarPedidos(new Pedido[]{pedido}, 1);
-        persistencia.guardarVentas(new Venta[]{venta});
+        PersistenciaSede persistencia = new PersistenciaSede(carpeta.toString());
+        PersistenciaSede.CatalogoCargado carga = persistencia.cargarCatalogo();
 
-        EstadoSede estado = persistencia.cargarTodo();
-        assertEquals(producto, estado.getProductos()[0]);
-        assertEquals(new Existencia("C01", 3, 2), estado.getExistencias()[0]);
-        assertEquals(new ReservaPersistida("ALA-0001", "C01", 2).getCantidad(),
-                estado.getReservas()[0].getCantidad());
-        assertEquals(EstadoPedido.CONFIRMADO, estado.getPedidos()[0].getEstado());
-        assertEquals("2026-11-26T11:00", estado.getVentas()[0].getFechaHora().toString());
-        assertEquals(8, estado.getStocksConocidos()[0].stock);
-        assertEquals(1, estado.getContadorIds());
-    }
-
-    @Test
-    void descartaRegistrosIndividualesInvalidosSinCancelarTodaLaCarga() {
-        PersistenciaSede persistencia = new PersistenciaSede(carpeta);
-        persistencia.guardarCatalogo(new Producto[]{
-                new Producto("C01", "Café", "", "Bebidas", 1500)
-        });
-        persistencia.guardarExistencias(new Existencia[]{
-                new Existencia("C01", 3),
-                new Existencia("X99", 5)
-        });
-        EstadoSede estado = persistencia.cargarTodo();
-        assertEquals(1, estado.getExistencias().length);
-        assertTrue(estado.getResultadoCarga().tieneAvisos());
-    }
-
-    @Test
-    void reportaVersionDeFormatoDesconocida() throws IOException {
-        PersistenciaSede persistencia = new PersistenciaSede(carpeta);
-        persistencia.guardarCatalogo(new Producto[]{
-                new Producto("C01", "Café", "", "Bebidas", 1500)
-        });
-        Files.writeString(carpeta.resolve("inventario.json"), "[{\"version\":99}]");
-
-        EstadoSede estado = persistencia.cargarTodo();
-
-        assertEquals(0, estado.getExistencias().length);
-        boolean reportoVersion = false;
-        for (String aviso : estado.getResultadoCarga().getAvisos()) {
-            if (aviso.contains("desconocida")) {
-                reportoVersion = true;
-                break;
-            }
+        assertTrue(carga.existia());
+        assertFalse(carga.esValido());
+        assertEquals(0, carga.getProductos().length);
+        assertFalse(Files.exists(carpeta.resolve("catalogo.json")));
+        assertFalse(Files.exists(carpeta.resolve("inventario.json.tmp")));
+        try (DirectoryStream<Path> respaldos =
+                     Files.newDirectoryStream(carpeta, "catalogo.json.danado-*")) {
+            assertTrue(respaldos.iterator().hasNext());
         }
-        assertTrue(reportoVersion);
     }
 
     @Test
-    void carpetasSeparadasNoCompartenInventario() {
-        Path ala = carpeta.resolve("ALA");
-        Path lim = carpeta.resolve("LIM");
-        PersistenciaSede persistenciaAla = new PersistenciaSede(ala);
-        PersistenciaSede persistenciaLim = new PersistenciaSede(lim);
-        persistenciaAla.guardarCatalogo(new Producto[]{new Producto("C01", "Café", "", "Bebidas", 1500)});
-        persistenciaLim.guardarCatalogo(new Producto[]{new Producto("C01", "Café", "", "Bebidas", 1500)});
-        persistenciaAla.guardarExistencias(new Existencia[]{new Existencia("C01", 4)});
-        assertEquals(1, persistenciaAla.cargarTodo().getExistencias().length);
-        assertEquals(0, persistenciaLim.cargarTodo().getExistencias().length);
+    void carpetasDeSedeQuedanAisladas() {
+        PersistenciaSede ala = new PersistenciaSede(carpetaTemporal.resolve("ALA").toString());
+        PersistenciaSede lib = new PersistenciaSede(carpetaTemporal.resolve("LIB").toString());
+        ala.guardarCatalogo(new Producto[]{new Producto("C01", "Café ALA", "", "Bebidas", 1500)},
+                new StockConocido[0]);
+
+        assertTrue(ala.cargarCatalogo().existia());
+        assertFalse(lib.cargarCatalogo().existia());
+        assertFalse(Files.exists(carpetaTemporal.resolve("LIB").resolve("catalogo.json")));
+    }
+
+    @Test
+    void liberacionesPendientesSobrevivenReaperturaYSeEliminanAlConfirmar() {
+        PersistenciaSede primera = new PersistenciaSede(carpetaTemporal.resolve("ALA").toString());
+        primera.registrarLiberacionPendiente(new LiberacionPendiente(
+                "LIBERAR-ALA-ALA-0007-LIM-C01", "ALA-0007", "LIM", "C01"));
+
+        PersistenciaSede reabierta = new PersistenciaSede(carpetaTemporal.resolve("ALA").toString());
+        LiberacionPendiente[] pendientes = reabierta.cargarLiberacionesPendientes();
+        assertEquals(1, pendientes.length);
+        assertEquals("ALA-0007", pendientes[0].getIdPedido());
+        assertEquals("LIM", pendientes[0].getSedeDestino());
+        assertEquals("C01", pendientes[0].getCodigoProducto());
+
+        reabierta.confirmarLiberacionPendiente(pendientes[0].getIdOperacion());
+        assertEquals(0, reabierta.cargarLiberacionesPendientes().length);
+    }
+
+    @Test
+    void erroresDeGuardadoSePropaganComoExcepcionDePersistencia() throws IOException {
+        Path rutaArchivo = carpetaTemporal.resolve("no-es-carpeta");
+        Files.writeString(rutaArchivo, "ocupado");
+        PersistenciaSede persistencia = new PersistenciaSede(rutaArchivo.toString());
+
+        PersistenciaException error = assertThrows(PersistenciaException.class,
+                () -> persistencia.guardarCatalogo(new Producto[0], new StockConocido[0]));
+        assertTrue(error.getMessage().contains("No se pudo guardar"));
     }
 }

@@ -1,13 +1,12 @@
 package cr.ac.tec.convitec.persistencia;
 
-/** Error de lectura, escritura o validación de datos persistidos. */
-public class PersistenciaException extends RuntimeException {
+/** Error claro de lectura, recuperación o guardado de datos locales. */
+public final class PersistenciaException extends RuntimeException {
+    public PersistenciaException(String mensaje, Throwable causa) {
+        super(mensaje, causa);
+    }
 
     public PersistenciaException(String mensaje) {
         super(mensaje);
-    }
-
-    public PersistenciaException(String mensaje, Throwable causa) {
-        super(mensaje, causa);
     }
 }

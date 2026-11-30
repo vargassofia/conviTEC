@@ -1,27 +1,26 @@
 package cr.ac.tec.convitec.persistencia;
 
-/** Avisos producidos al cargar datos de una sede. */
-public final class ResultadoCarga {
+/** Resultado de cargar un archivo; distingue ausencia de corrupción para el fallback inicial. */
+public final class ResultadoCarga<T> {
+    private final T valor;
+    private final boolean existia;
+    private final boolean valido;
 
-    private String[] avisos = new String[0];
-
-    public synchronized void agregarAviso(String aviso) {
-        if (aviso == null || aviso.trim().isEmpty()) {
-            return;
-        }
-        String[] nuevos = new String[avisos.length + 1];
-        System.arraycopy(avisos, 0, nuevos, 0, avisos.length);
-        nuevos[avisos.length] = aviso;
-        avisos = nuevos;
+    ResultadoCarga(T valor, boolean existia, boolean valido) {
+        this.valor = valor;
+        this.existia = existia;
+        this.valido = valido;
     }
 
-    public synchronized String[] getAvisos() {
-        String[] copia = new String[avisos.length];
-        System.arraycopy(avisos, 0, copia, 0, avisos.length);
-        return copia;
+    public T getValor() {
+        return valor;
     }
 
-    public synchronized boolean tieneAvisos() {
-        return avisos.length > 0;
+    public boolean existia() {
+        return existia;
+    }
+
+    public boolean esValido() {
+        return valido;
     }
 }
