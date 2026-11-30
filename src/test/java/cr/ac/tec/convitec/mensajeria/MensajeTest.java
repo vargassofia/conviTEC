@@ -56,24 +56,6 @@ class MensajeTest {
     }
 
     @Test
-    void liberacionReintentadaConservaIdYCorrelationId() {
-        Mensaje primera = idaYVuelta(Mensaje.liberarReserva("ALA", "LIM", "ALA-0007", "C01",
-                "LIBERAR-ALA-ALA-0007-LIM-C01"));
-        Mensaje reintento = idaYVuelta(Mensaje.liberarReserva("ALA", "LIM", "ALA-0007", "C01",
-                "LIBERAR-ALA-ALA-0007-LIM-C01"));
-
-        assertEquals(primera.getId(), reintento.getId());
-        assertEquals(primera.getCorrelationId(), reintento.getCorrelationId());
-        assertEquals(primera.getCorrelationId(), primera.getId());
-
-        Mensaje respuesta = idaYVuelta(Mensaje.respuestaLiberacion(primera, "LIM", true, null));
-        assertEquals(TipoMensaje.RESPUESTA_LIBERACION, respuesta.getTipo());
-        assertEquals(primera.getCorrelationId(), respuesta.getCorrelationId());
-        assertEquals("ALA", respuesta.getSedeDestino());
-        assertTrue(respuesta.isExito());
-    }
-
-    @Test
     void actualizacionStockSinDestino() {
         Mensaje a = idaYVuelta(Mensaje.actualizacionStock("LIM", "B01", 0));
         assertEquals(TipoMensaje.ACTUALIZACION_STOCK, a.getTipo());

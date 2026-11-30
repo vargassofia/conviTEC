@@ -12,7 +12,6 @@ import cr.ac.tec.convitec.config.SedesConocidas;
 import cr.ac.tec.convitec.servicios.ICatalogoGlobal;
 import cr.ac.tec.convitec.servicios.IInventarioLocal;
 import cr.ac.tec.convitec.servicios.IMensajeria;
-import cr.ac.tec.convitec.servicios.IMensajeriaLiberaciones;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -42,7 +41,7 @@ import java.util.concurrent.TimeoutException;
  * java.util.concurrent.TimeoutException solo se atrapa porque la lanza el cliente de RabbitMQ;
  * no se usa ninguna colección.
  */
-public class MensajeriaRabbit implements IMensajeria, IMensajeriaLiberaciones {
+public class MensajeriaRabbit implements IMensajeria {
 
     private static final String TIPO_CONTENIDO = "application/json";
     private static final int PERSISTENTE = 2;
@@ -61,7 +60,6 @@ public class MensajeriaRabbit implements IMensajeria, IMensajeriaLiberaciones {
     private Channel canalPublicacion;
     private volatile String colaRespuestas;
     private volatile boolean iniciada;
-    private volatile OyenteConfirmacionLiberacion oyenteLiberacion;
 
     /**
      * @throws IllegalArgumentException si algún argumento es nulo o el código de sede no es LIB, ALA, SJO ni LIM.
@@ -189,10 +187,6 @@ public class MensajeriaRabbit implements IMensajeria, IMensajeriaLiberaciones {
             if (salida != null) {
                 if (salida.getTipo() == TipoMensaje.RESPUESTA_RESERVA) {
                     responder(entrega.getProperties(), salida);
-                } else if (salida.getTipo() == TipoMensaje.RESPUESTA_LIBERACION) {
-                    if (entrega.getProperties().getReplyTo() != null) {
-                        responder(entrega.getProperties(), salida);
-                    }
                 } else if (salida.getTipo() == TipoMensaje.ACTUALIZACION_STOCK) {
                     difundir(salida); // después de CONFIRMAR: avisar a todas las sedes el stock nuevo
                 }
@@ -209,18 +203,7 @@ public class MensajeriaRabbit implements IMensajeria, IMensajeriaLiberaciones {
     private void alRecibirRespuesta(Delivery entrega) {
         try {
             Mensaje respuesta = Mensaje.desdeJson(new String(entrega.getBody(), StandardCharsets.UTF_8));
-            if (respuesta.getTipo() == TipoMensaje.RESPUESTA_LIBERACION) {
-                if (respuesta.isExito()) {
-                    OyenteConfirmacionLiberacion oyente = oyenteLiberacion;
-                    if (oyente != null) {
-                        oyente.confirmada(respuesta.getCorrelationId());
-                    }
-                } else {
-                    System.err.println("[ConviTEC " + codigoSede + "] La sede "
-                            + respuesta.getSedeOrigen() + " no confirmó la liberación "
-                            + respuesta.getCorrelationId() + ": " + respuesta.getMotivo());
-                }
-            } else if (!pendientes.completar(respuesta.getCorrelationId(), respuesta)) {
+            if (!pendientes.completar(respuesta.getCorrelationId(), respuesta)) {
                 System.err.println("[ConviTEC " + codigoSede + "] Respuesta tardía o desconocida ignorada: "
                         + respuesta.getCorrelationId());
             }
@@ -306,33 +289,6 @@ public class MensajeriaRabbit implements IMensajeria, IMensajeriaLiberaciones {
         validarTexto(idPedido, "idPedido");
         validarTexto(codigoProducto, "codigoProducto");
         enviarDirecto(Mensaje.liberarReserva(codigoSede, sedeDestino, idPedido.trim(), codigoProducto.trim()));
-    }
-
-    /** Publica una liberación durable con un identificador estable para reintentos. */
-    @Override
-    public void enviarLiberacion(String sedeDestino, String idPedido, String codigoProducto, String idOperacion) {
-        validarDestino(sedeDestino);
-        validarTexto(idPedido, "idPedido");
-        validarTexto(codigoProducto, "codigoProducto");
-        validarTexto(idOperacion, "idOperacion");
-        exigirIniciada();
-        Mensaje solicitud = Mensaje.liberarReserva(codigoSede, sedeDestino, idPedido.trim(),
-                codigoProducto.trim(), idOperacion.trim());
-        try {
-            AMQP.BasicProperties propiedades = propiedades(solicitud, PERSISTENTE)
-                    .correlationId(solicitud.getCorrelationId())
-                    .replyTo(colaRespuestas)
-                    .build();
-            publicar(topologia.exchangeDirecto(), sedeDestino, propiedades, solicitud);
-        } catch (IOException | RuntimeException e) {
-            throw new MensajeriaException("No se pudo enviar la liberación a "
-                    + SedesConocidas.nombreDe(sedeDestino) + ": " + e.getMessage(), e);
-        }
-    }
-
-    @Override
-    public void establecerOyenteConfirmacionLiberacion(OyenteConfirmacionLiberacion oyente) {
-        oyenteLiberacion = oyente;
     }
 
     /** @throws MensajeriaException si la mensajería no está iniciada o el envío falla. */

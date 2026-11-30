@@ -1,8 +1,5 @@
 package cr.ac.tec.convitec.app;
 
-import cr.ac.tec.convitec.catalogo.ExistenciaInventario;
-import cr.ac.tec.convitec.catalogo.ProductoCatalogo;
-import cr.ac.tec.convitec.catalogo.ServicioInventario;
 import cr.ac.tec.convitec.demo.CatalogoGlobalDemo;
 import cr.ac.tec.convitec.demo.InventarioDemo;
 import cr.ac.tec.convitec.mensajeria.RespuestaReserva;
@@ -142,18 +139,9 @@ public class ConsolaSede {
     // Comandos
     // ------------------------------------------------------------------
 
+    // TODO PERSONA 2: stock, agregar y catalogo solo funcionan con las clases de demo. Si quieren usarlos con
+    //   sus clases reales, agreguen métodos para listar y agregar unidades y úsenlos aquí.
     private void stock() {
-        ServicioInventario servicio = sede.getServicioInventario();
-        if (servicio != null) {
-            salida.println("Inventario de " + sede.getNombre() + ":");
-            for (ExistenciaInventario existencia : servicio.consultarInventarioLocal()) {
-                salida.printf("  %-5s %-18s ₡%8.2f  disponible %3d  reservado %3d%n",
-                        existencia.getCodigoProducto(), existencia.getNombreProducto(),
-                        existencia.getPrecio(), existencia.getCantidadDisponible(),
-                        existencia.getCantidadReservada());
-            }
-            return;
-        }
         if (!(sede.getInventario() instanceof InventarioDemo)) {
             salida.println("Este inventario no permite listar el stock desde la consola.");
             return;
@@ -166,21 +154,6 @@ public class ConsolaSede {
     }
 
     private void catalogo() {
-        ServicioInventario servicio = sede.getServicioInventario();
-        if (servicio != null) {
-            ProductoCatalogo[] productos = servicio.consultarCatalogoGlobal();
-            salida.println("Catálogo global (precios y último stock conocido):");
-            for (ProductoCatalogo producto : productos) {
-                salida.printf("  %-5s %-18s ₡%8.2f", producto.getProducto().getCodigo(),
-                        producto.getProducto().getNombre(), producto.getProducto().getPrecio());
-                for (var disponibilidad : producto.getDisponibilidades()) {
-                    salida.printf("  %s:%d", disponibilidad.getCodigoSede(),
-                            disponibilidad.getCantidadDisponible());
-                }
-                salida.println();
-            }
-            return;
-        }
         if (!(sede.getCatalogo() instanceof CatalogoGlobalDemo)) {
             salida.println("Este catálogo no permite listarse desde la consola.");
             return;
@@ -197,14 +170,6 @@ public class ConsolaSede {
     }
 
     private void agregar(ComandoConsola c) {
-        ServicioInventario servicio = sede.getServicioInventario();
-        if (servicio != null) {
-            String codigo = c.getArgumento(0);
-            int stockNuevo = servicio.agregarUnidades(codigo, c.getEntero(1));
-            salida.println("Stock de " + codigo + ": " + stockNuevo);
-            salida.println("Se avisó a las otras sedes.");
-            return;
-        }
         if (!(sede.getInventario() instanceof InventarioDemo)) {
             salida.println("Este inventario no permite agregar unidades desde la consola.");
             return;

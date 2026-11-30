@@ -55,9 +55,7 @@ Mientras la interfaz web no está lista, cada sede se maneja desde una consola:
 
 Los nombres con espacio se escriben **entre comillas** (`ruta "San José"`) o con **guion bajo** (`ruta San_José`). Las tildes son opcionales: `San_Jose`, `Limon` y `Paraiso` también funcionan.
 
-El arranque normal carga el catálogo, las existencias, reservas, pedidos y su consecutivo desde la carpeta exclusiva configurada en `datos.carpeta`; las ventas también se guardan allí. Si catálogo e inventario no existen, se usa el stock inicial del proyecto (**B01 "Bebida" solo tiene stock inicial en Limón**) y se guarda como estado inicial. `stock`, `agregar` y `catalogo` usan `InventarioLocal`, `CatalogoGlobal` y `ServicioInventario`. Los JSON se reemplazan mediante archivos temporales y movimiento atómico; un archivo dañado se aparta y la sede continúa con estado vacío para ese archivo. La fábrica de demostración se conserva para pruebas y compatibilidad.
-
-Las liberaciones remotas pendientes se registran en `liberaciones-pendientes.json` antes de solicitar cada reserva, y el pedido se guarda como `EN_PROCESO`. Si la sede reinicia, cancela esos pedidos, libera reservas locales y reenvía las remotas. El emisor publica JSON `LIBERAR_RESERVA` con `id` y `correlationId` estables; la sede destino libera idempotentemente y responde `RESPUESTA_LIBERACION`. El emisor borra el registro solo al recibir `exito: true`; si no llega el acuse, reintenta cada 5 segundos mientras está ejecutándose y también al reiniciar.
+Inventario de demostración (provisional): todas las sedes tienen productos distintos, y **B01 "Bebida" solo existe en Limón**.
 
 > En Windows, si las tildes se ven mal en la consola, ejecute antes `chcp 65001`.
 

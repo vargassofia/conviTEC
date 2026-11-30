@@ -1,7 +1,6 @@
 package cr.ac.tec.convitec.app;
 
 import cr.ac.tec.convitec.config.ConfigSede;
-import cr.ac.tec.convitec.catalogo.ServicioInventario;
 import cr.ac.tec.convitec.demo.CatalogoGlobalDemo;
 import cr.ac.tec.convitec.demo.InventarioDemo;
 import cr.ac.tec.convitec.entregas.RepositorioVentasMemoria;
@@ -10,14 +9,12 @@ import cr.ac.tec.convitec.mensajeria.RespuestaReserva;
 import cr.ac.tec.convitec.servicios.IMensajeria;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,7 +24,6 @@ class ConsolaSedeTest {
     static class MensajeriaFalsa implements IMensajeria {
         int inicios;
         int cierres;
-        int actualizaciones;
         String ultimaSolicitud;
         String ultimaConfirmacion;
         String ultimaLiberacion;
@@ -62,16 +58,12 @@ class ConsolaSedeTest {
 
         @Override
         public void publicarActualizacionStock(String codigoProducto, int cantidadNueva) {
-            actualizaciones++;
             ultimaActualizacion = codigoProducto + " " + cantidadNueva;
         }
     }
 
     private MensajeriaFalsa mensajeria;
     private Sede sede;
-
-    @TempDir
-    Path carpetaTemporal;
 
     @BeforeEach
     void preparar() {
@@ -104,32 +96,6 @@ class ConsolaSedeTest {
         assertTrue(salida.contains("C01"));
         assertTrue(salida.contains("Café"));
         assertTrue(salida.contains("disponible   8"));
-    }
-
-    @Test
-    void consolaUsaInventarioRealYPublicaElStockAgregado() {
-        ConfigSede config = new ConfigSede("ALA", "Alajuela", 8082, "localhost", 5672,
-                "guest", "guest", 5000, carpetaTemporal.resolve("ALA").toString());
-        Sede sedeReal = Sede.conInventarioReal(config, mensajeria);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        PrintStream salida = new PrintStream(bytes, true, StandardCharsets.UTF_8);
-        ConsolaSede consola = new ConsolaSede(sedeReal,
-                new BufferedReader(new StringReader("")), salida);
-
-        assertNotNull(sedeReal.getServicioInventario());
-        sedeReal.iniciar();
-        consola.procesarLinea("stock");
-        consola.procesarLinea("catalogo");
-        consola.procesarLinea("agregar C01 2");
-
-        String texto = bytes.toString(StandardCharsets.UTF_8);
-        ServicioInventario servicio = sedeReal.getServicioInventario();
-        assertTrue(texto.contains("Café"));
-        assertTrue(texto.contains("₡"));
-        assertTrue(texto.contains("Stock de C01: 10"));
-        assertEquals(10, servicio.consultarInventarioLocal()[2].getCantidadDisponible());
-        assertEquals("C01 10", mensajeria.ultimaActualizacion);
-        sedeReal.cerrar();
     }
 
     @Test

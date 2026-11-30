@@ -44,13 +44,7 @@ public final class Mensaje {
 
     private Mensaje(TipoMensaje tipo, String sedeOrigen, String sedeDestino, String correlationId,
                     String idPedido, String codigoProducto, Integer cantidad, boolean exito, String motivo) {
-        this(null, tipo, sedeOrigen, sedeDestino, correlationId, idPedido, codigoProducto,
-                cantidad, exito, motivo);
-    }
-
-    private Mensaje(String id, TipoMensaje tipo, String sedeOrigen, String sedeDestino, String correlationId,
-                    String idPedido, String codigoProducto, Integer cantidad, boolean exito, String motivo) {
-        this.id = id == null ? generarId(sedeOrigen) : id;
+        this.id = generarId(sedeOrigen);
         this.tipo = tipo;
         this.sedeOrigen = sedeOrigen;
         this.sedeDestino = sedeDestino;
@@ -89,26 +83,6 @@ public final class Mensaje {
     public static Mensaje liberarReserva(String origen, String destino, String idPedido, String codigoProducto) {
         return new Mensaje(TipoMensaje.LIBERAR_RESERVA, origen, destino, null,
                 idPedido, codigoProducto, null, false, null);
-    }
-
-    /** Liberación reintentable: el id y correlationId permanecen estables entre reenvíos. */
-    public static Mensaje liberarReserva(String origen, String destino, String idPedido,
-                                         String codigoProducto, String idOperacion) {
-        if (idOperacion == null || idOperacion.isBlank()) {
-            throw new IllegalArgumentException("El id de operación de liberación es obligatorio");
-        }
-        return new Mensaje(idOperacion, TipoMensaje.LIBERAR_RESERVA, origen, destino, idOperacion,
-                idPedido, codigoProducto, null, false, null);
-    }
-
-    /** Acuse de recibo de una liberación procesada, correlacionado con la solicitud durable. */
-    public static Mensaje respuestaLiberacion(Mensaje solicitud, String origen, boolean exito, String motivo) {
-        if (solicitud == null || solicitud.getTipo() != TipoMensaje.LIBERAR_RESERVA) {
-            throw new IllegalArgumentException("La respuesta requiere una solicitud de liberación");
-        }
-        return new Mensaje(TipoMensaje.RESPUESTA_LIBERACION, origen, solicitud.getSedeOrigen(),
-                solicitud.getCorrelationId(), solicitud.getIdPedido(), solicitud.getCodigoProducto(),
-                null, exito, motivo);
     }
 
     /** Difusión a todas las sedes: sedeDestino = null. */

@@ -47,7 +47,7 @@ public final class Main {
         Sede sede;
         try {
             config = argumentos.cargarConfiguracion();
-            sede = Sede.conInventarioReal(config);
+            sede = Sede.conDemostracion(config);
         } catch (ConfigException | GrafoException | IllegalArgumentException e) {
             System.err.println("Error de configuración: " + e.getMessage());
             return 1;
