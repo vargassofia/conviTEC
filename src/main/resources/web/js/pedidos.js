@@ -19,11 +19,19 @@ export function montarPedidos(contenedor) {
       { id: 'pendientes', texto: 'Por entregar' },
       { id: 'historial', texto: 'Historial' },
     ], 'pendientes')}
-    <div class="barra-herramientas" id="barra-filtro" hidden>
-      <label class="campo-en-linea">Mostrar
+    <div class="barra-herramientas">
+      <label class="campo-en-linea" id="barra-filtro" hidden>Mostrar
         <select id="filtro-estado">${FILTROS_HISTORIAL.map((f) => `<option value="${f.valor}">${escapar(f.texto)}</option>`).join('')}</select>
       </label>
-      <a class="boton boton-secundario" href="#nuevo-pedido">Nuevo pedido</a>
+      <div class="acciones-barra">
+        <span class="ayuda" id="hora-actualizacion" aria-live="polite"></span>
+        <button class="boton boton-secundario" type="button" id="boton-actualizar"
+          title="Volver a cargar los pedidos (por ejemplo, después de que el vehículo entregó)">
+          <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+          Actualizar
+        </button>
+        <a class="boton" href="#nuevo-pedido">Nuevo pedido</a>
+      </div>
     </div>
     <section id="lista-pedidos" aria-live="polite"><p class="cargando">Cargando…</p></section>`);
 
@@ -78,11 +86,16 @@ export function montarPedidos(contenedor) {
     const lista = $('lista-pedidos');
     lista.innerHTML = '<p class="cargando">Cargando…</p>';
     const filtro = pestana === 'pendientes' ? 'pendientes' : $('filtro-estado').value;
+    const boton = $('boton-actualizar');
+    boton.disabled = true;
     try {
       const pedidos = await obtener(`/api/pedidos?estado=${encodeURIComponent(filtro)}`);
       if (!activa) {
         return;
       }
+      $('hora-actualizacion').textContent = `Actualizado a las ${new Date().toLocaleTimeString('es-CR', {
+        hour: 'numeric', minute: '2-digit',
+      })}`;
       if (pedidos.length === 0) {
         lista.innerHTML = pestana === 'pendientes'
           ? `<div class="vacio tarjeta"><h2>No hay pedidos por entregar</h2>
@@ -99,6 +112,8 @@ export function montarPedidos(contenedor) {
       if (activa) {
         mostrarError(lista, error.message, cargar);
       }
+    } finally {
+      boton.disabled = false;
     }
   }
 
@@ -108,6 +123,7 @@ export function montarPedidos(contenedor) {
     cargar();
   });
   $('filtro-estado').addEventListener('change', cargar);
+  $('boton-actualizar').addEventListener('click', cargar);
 
   cargar();
   return () => { activa = false; };
