@@ -62,7 +62,7 @@ class ServicioAccesoTest {
         assertFalse(acceso.necesitaInstalacion());
 
         // El archivo no tiene la contraseña
-        String archivo = Files.readString(carpeta.resolve("cuentas.json"), StandardCharsets.UTF_8);
+        String archivo = Files.readString(carpeta.resolve("acceso").resolve("cuentas.json"), StandardCharsets.UTF_8);
         assertFalse(archivo.contains(CLAVE_ANA));
 
         // Otra instancia (la sede reiniciada) lee la cuenta y deja entrar; las sesiones no sobreviven
@@ -257,8 +257,22 @@ class ServicioAccesoTest {
     }
 
     @Test
+    void lasCuentasDelLugarAnteriorSeMuevenALaSubcarpeta() throws Exception {
+        instalarAna();
+        Path nuevo = carpeta.resolve("acceso").resolve("cuentas.json");
+        Path anterior = carpeta.resolve("cuentas.json");
+        Files.move(nuevo, anterior); // como lo dejaba la versión anterior
+
+        ServicioAcceso reiniciado = nuevoServicio();
+        assertTrue(Files.exists(nuevo));
+        assertFalse(Files.exists(anterior));
+        assertNotNull(reiniciado.entrar("ana", CLAVE_ANA));
+    }
+
+    @Test
     void archivoDanadoDejaLaSedeSinCuentas() throws Exception {
-        Files.writeString(carpeta.resolve("cuentas.json"), "{esto no es json", StandardCharsets.UTF_8);
+        Files.createDirectories(carpeta.resolve("acceso"));
+        Files.writeString(carpeta.resolve("acceso").resolve("cuentas.json"), "{esto no es json", StandardCharsets.UTF_8);
         assertTrue(nuevoServicio().necesitaInstalacion());
     }
 

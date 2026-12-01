@@ -2,8 +2,11 @@ package cr.ac.tec.convitec.acceso;
 
 import cr.ac.tec.convitec.estructuras.ArbolAVL;
 import cr.ac.tec.convitec.persistencia.AlmacenArchivos;
+import cr.ac.tec.convitec.persistencia.PersistenciaException;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -17,7 +20,11 @@ import java.util.Base64;
 import java.util.Locale;
 
 /**
- * Cuentas y sesiones de UNA sede (cada sede tiene las suyas, en datos/COD/cuentas.json).
+ * Cuentas y sesiones de UNA sede (cada sede tiene las suyas, en datos/COD/acceso/cuentas.json).
+ *
+ * Las cuentas van en su propia subcarpeta "acceso" para no compartir carpeta con la persistencia de
+ * inventario y pedidos: AlmacenArchivos limpia los temporales de su carpeta al crearse, y así nunca toca
+ * los de la otra. Si existe un cuentas.json en el lugar anterior (datos/COD/), se mueve a la subcarpeta.
  *
  * Reglas (acordadas con el equipo):
  * - No hay roles: toda persona con cuenta puede usar todas las pantallas de SU sede.
@@ -54,6 +61,7 @@ public class ServicioAcceso {
     static final int LARGO_MAXIMO_CLAVE = 128;
 
     static final String ARCHIVO = "cuentas.json";
+    static final String SUBCARPETA = "acceso";
 
     private final String codigoSede;
     private final AlmacenArchivos almacen;
@@ -90,7 +98,9 @@ public class ServicioAcceso {
                     + " y las iteraciones de cifrado.");
         }
         this.codigoSede = codigoSede;
-        this.almacen = new AlmacenArchivos(carpetaDatos);
+        Path carpetaAcceso = carpetaDatos.resolve(SUBCARPETA);
+        moverArchivoAnterior(carpetaDatos, carpetaAcceso);
+        this.almacen = new AlmacenArchivos(carpetaAcceso);
         this.reloj = reloj;
         this.iteraciones = iteraciones;
         this.salRelleno = Contrasenas.nuevaSal(azar);
@@ -582,11 +592,14 @@ public class ServicioAcceso {
         for (int i = 0; i < todas.length; i++) {
             arreglo[i] = (RegistroCuenta) todas[i];
         }
-        almacen.guardarArreglo(ARCHIVO, arreglo);
+        almacen.guardar(ARCHIVO, arreglo);
     }
 
     private void cargar() {
-        RegistroCuenta[] guardadas = almacen.cargarArreglo(ARCHIVO, RegistroCuenta[].class);
+        // Si el archivo está dañado, AlmacenArchivos lo aparta y devuelve el arreglo vacío:
+        // la sede queda sin cuentas y pide configurarse con un código de acceso.
+        RegistroCuenta[] guardadas = almacen.cargar(ARCHIVO, RegistroCuenta[].class, new RegistroCuenta[0],
+                arreglo -> true).getValor();
         for (int i = 0; i < guardadas.length; i++) {
             RegistroCuenta r = guardadas[i];
             if (r == null || r.usuario == null || r.sal == null || r.hash == null || r.iteraciones < 1) {
@@ -597,6 +610,22 @@ public class ServicioAcceso {
             if (!cuentas.insertar(r.usuario, r)) {
                 System.err.println("[ConviTEC acceso] Se ignoró la cuenta repetida \"" + r.usuario + "\".");
             }
+        }
+    }
+
+    /** Versiones anteriores guardaban datos/COD/cuentas.json; se mueve a datos/COD/acceso/ una sola vez. */
+    private static void moverArchivoAnterior(Path carpetaDatos, Path carpetaAcceso) {
+        Path anterior = carpetaDatos.resolve(ARCHIVO);
+        Path nuevo = carpetaAcceso.resolve(ARCHIVO);
+        if (!Files.exists(anterior) || Files.exists(nuevo)) {
+            return;
+        }
+        try {
+            Files.createDirectories(carpetaAcceso);
+            Files.move(anterior, nuevo);
+        } catch (IOException e) {
+            throw new PersistenciaException(
+                    "No se pudieron mover las cuentas a " + carpetaAcceso + ": " + e.getMessage(), e);
         }
     }
 

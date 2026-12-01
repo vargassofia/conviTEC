@@ -1,23 +1,19 @@
 package cr.ac.tec.convitec.web;
 
 import cr.ac.tec.convitec.acceso.ServicioAcceso;
+import cr.ac.tec.convitec.app.Sede;
 import cr.ac.tec.convitec.catalogo.CatalogoGlobal;
 import cr.ac.tec.convitec.catalogo.ServicioInventario;
 import cr.ac.tec.convitec.config.ConfigSede;
 import cr.ac.tec.convitec.entregas.ServicioEntregas;
-import cr.ac.tec.convitec.estadisticas.ServicioEstadisticas;
-import cr.ac.tec.convitec.grafo.CargadorGrafo;
-import cr.ac.tec.convitec.grafo.Grafo;
 import cr.ac.tec.convitec.mensajeria.RespuestaReserva;
 import cr.ac.tec.convitec.pedidos.ResultadoPedido;
 import cr.ac.tec.convitec.pedidos.ServicioPedidos;
 import cr.ac.tec.convitec.pedidos.SolicitudLinea;
-import cr.ac.tec.convitec.persistencia.PersistenciaSede;
-import cr.ac.tec.convitec.persistencia.RecuperacionSede;
-import cr.ac.tec.convitec.persistencia.ResultadoRecuperacion;
-import cr.ac.tec.convitec.rutas.ServicioRutas;
 import cr.ac.tec.convitec.servicios.IMensajeria;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.net.http.HttpRequest;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -25,8 +21,9 @@ import java.time.Clock;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Una sede completa para las pruebas de la web, armada igual que Sede.conDemostracion:
- * inventario, catálogo, pedidos, ventas y persistencia REALES, pero
+ * Una sede completa para las pruebas de la web, armada con el MISMO arranque que el programa
+ * (Sede.conInventarioReal): inventario, catálogo, pedidos, ventas y persistencia reales, con los
+ * productos y el stock inicial de la sede, pero
  * - en una carpeta temporal (no toca datos/ del proyecto), y
  * - con una mensajería falsa (sin RabbitMQ).
  */
@@ -46,16 +43,36 @@ final class SedeWebDePrueba {
         ConfigSede base = ConfigSede.cargarDesdeRecurso("sedes/sede-" + codigo + ".properties");
         config = new ConfigSede(base.getCodigo(), base.getNombre(), base.getPuertoHttp(), "localhost", 5672,
                 "guest", "guest", 1000, carpeta.toString());
-        Grafo grafo = CargadorGrafo.cargarDesdeRecurso("rutas.json");
-        ServicioRutas rutas = new ServicioRutas(grafo, config.getNombre());
-        ResultadoRecuperacion r = new RecuperacionSede(new PersistenciaSede(carpeta)).recuperar(config, rutas, mensajeria);
-        catalogo = r.getCatalogo();
-        pedidos = r.getServicioPedidos();
-        inventario = new ServicioInventario(r.getInventario(), catalogo, mensajeria);
-        servicios = new ServiciosWeb(config, grafo, rutas, new PedidosFuentePendientes(pedidos),
-                new ServicioEntregas(config.getNombre(), pedidos, r.getRepositorioVentas()), inventario, pedidos,
-                new ServicioEstadisticas(config.getNombre(), r.getRepositorioVentas()));
+        Sede sede = sedeReal(config, mensajeria);
+        catalogo = (CatalogoGlobal) sede.getCatalogo();
+        pedidos = sede.getServicioPedidos();
+        inventario = sede.getServicioInventario();
+        // Igual que en app/Main
+        servicios = new ServiciosWeb(config, sede.getGrafo(), sede.getServicioRutas(),
+                new PedidosFuentePendientes(pedidos),
+                new ServicioEntregas(config.getNombre(), pedidos, sede.getRepositorioVentas()), inventario, pedidos,
+                sede.getEstadisticas());
         acceso = new ServicioAcceso(config.getCodigo(), carpeta, Clock.systemDefaultZone(), 1000);
+    }
+
+    /**
+     * Sede.conInventarioReal(config, mensajeria) con la mensajería falsa.
+     * Ese método es de paquete (app), así que se llama por reflexión. Si algún día se hace público,
+     * basta con llamarlo directamente.
+     */
+    private static Sede sedeReal(ConfigSede config, IMensajeria mensajeria) {
+        try {
+            Method fabrica = Sede.class.getDeclaredMethod("conInventarioReal", ConfigSede.class, IMensajeria.class);
+            fabrica.setAccessible(true);
+            return (Sede) fabrica.invoke(null, config, mensajeria);
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof RuntimeException causa) {
+                throw causa;
+            }
+            throw new IllegalStateException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Sede ya no tiene conInventarioReal(ConfigSede, IMensajeria).", e);
+        }
     }
 
     static SedeWebDePrueba crear(String codigo, Path carpeta) {

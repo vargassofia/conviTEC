@@ -19,7 +19,6 @@ import cr.ac.tec.convitec.modelo.Venta;
 import cr.ac.tec.convitec.pedidos.ResultadoPedido;
 import cr.ac.tec.convitec.pedidos.ServicioPedidos;
 import cr.ac.tec.convitec.pedidos.SolicitudLinea;
-import cr.ac.tec.convitec.persistencia.EstadoSede;
 import cr.ac.tec.convitec.persistencia.PersistenciaSede;
 import cr.ac.tec.convitec.rutas.ParadaEntrega;
 import cr.ac.tec.convitec.rutas.SalidasDiarias;
@@ -32,7 +31,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -231,7 +229,8 @@ class IntegracionSedesRabbitTest {
 
         assertTrue(sedes[0].suCarpetaPropiaContieneSolo("C01"));
         assertTrue(sedes[1].suCarpetaPropiaContieneSolo("B01"));
-        assertNotEquals(sedes[0].persistencia.getCarpeta(), sedes[1].persistencia.getCarpeta());
+        assertNotEquals(sedes[0].persistencia.getAlmacen().getCarpeta(),
+                sedes[1].persistencia.getAlmacen().getCarpeta());
     }
 
     @Test
@@ -335,14 +334,19 @@ class IntegracionSedesRabbitTest {
                                 TopologiaRabbit topologia, int timeoutMs) {
             config = new ConfigSede(codigo, nombreDe(codigo), 8080, "localhost", 5672,
                     "guest", "guest", timeoutMs, carpeta.toString());
-            persistencia = new PersistenciaSede(carpeta);
-            EstadoSede estado;
-            if (Files.exists(carpeta.resolve("productos.json"))) {
-                estado = persistencia.cargarTodo();
+            persistencia = new PersistenciaSede(carpeta.toString());
+            PersistenciaSede.CatalogoCargado catalogoGuardado = persistencia.cargarCatalogo();
+            if (catalogoGuardado.existia()) {
+                // Reapertura: se restaura lo guardado, igual que Sede.conInventarioReal
                 catalogo = new CatalogoGlobal();
-                catalogo.restaurar(estado.getProductos(), estado.getStocksConocidos());
+                catalogo.cargarEstado(catalogoGuardado.getProductos(), catalogoGuardado.getStocks());
                 inventario = new InventarioLocal(catalogo);
-                inventario.restaurar(estado.getExistencias(), estado.getReservas());
+                PersistenciaSede.InventarioCargado inventarioGuardado =
+                        persistencia.cargarInventario(catalogo.exportarProductos());
+                inventario.cargarExistencias(inventarioGuardado.getExistencias());
+                if (inventarioGuardado.esValido()) {
+                    inventario.cargarReservas(inventarioGuardado.getReservas());
+                }
             } else {
                 catalogo = new CatalogoGlobal(PRODUCTOS);
                 for (int sede = 0; sede < CODIGOS.length; sede++) {
@@ -358,35 +362,34 @@ class IntegracionSedesRabbitTest {
                         inventario.agregarUnidades(PRODUCTOS[i].getCodigo(), stockInicial[i]);
                     }
                 }
-                persistencia.guardarCatalogo(catalogo.exportarCatalogo());
-                persistencia.guardarStockConocido(catalogo);
-                persistencia.guardarInventario(inventario);
-                estado = persistencia.cargarTodo();
+                persistencia.guardarCatalogo(catalogo.exportarProductos(), catalogo.exportarStocksConocidos());
+                persistencia.guardarInventario(inventario.exportarExistencias(), inventario.exportarReservas());
             }
 
             mensajeria = new MensajeriaRabbit(config, inventario, catalogo, topologia);
             rutas = new ServicioRutas(CargadorGrafo.cargarDesdeRecurso("rutas.json"), config.getNombre());
             pedidos = new ServicioPedidos(config.getNombre(), config.getCodigo(), inventario,
                     catalogo, mensajeria, rutas);
-            pedidos.restaurar(estado.getPedidos(), estado.getContadorIds());
-            ventas = new RepositorioVentasArchivo(carpeta);
+            PersistenciaSede.PedidosCargados pedidosGuardados = persistencia.cargarPedidos();
+            if (pedidosGuardados.existia()) {
+                pedidos.cargarPedidos(pedidosGuardados.getPedidos(), pedidosGuardados.getConsecutivo());
+            }
+            ventas = new RepositorioVentasArchivo(persistencia);
             entregas = new ServicioEntregas(config.getNombre(), pedidos, ventas);
             servicioInventario = new ServicioInventario(inventario, catalogo, mensajeria);
             configurarPersistencia();
         }
 
+        /** Cada cambio se guarda en cuanto ocurre, igual que en Sede.conInventarioReal. */
         private void configurarPersistencia() {
-            inventario.setOyenteCambios(() -> persistencia.guardarInventario(inventario));
-            catalogo.setOyenteCambios(() -> {
-                persistencia.guardarCatalogo(catalogo.exportarCatalogo());
-                persistencia.guardarStockConocido(catalogo);
-            });
-            pedidos.setOyenteCambios(() -> persistencia.guardarPedidos(pedidos));
+            inventario.establecerOyenteCambios(persistencia::guardarInventario);
+            catalogo.establecerOyenteCambios(persistencia::guardarCatalogo);
+            pedidos.establecerOyenteCambios(persistencia::guardarPedidos);
         }
 
         private void iniciar() {
             mensajeria.iniciar();
-            for (Producto producto : catalogo.exportarCatalogo()) {
+            for (Producto producto : catalogo.exportarProductos()) {
                 int disponible = inventario.obtenerDisponible(producto.getCodigo());
                 mensajeria.publicarActualizacionStock(producto.getCodigo(), Math.max(disponible, 0));
             }
@@ -400,12 +403,14 @@ class IntegracionSedesRabbitTest {
             mensajeria.cerrar();
         }
 
+        /**
+         * Ya no hace falta guardar todo al cerrar: los oyentes guardan cada cambio en cuanto ocurre
+         * y RepositorioVentasArchivo guarda cada venta al registrarla. Se guarda el estado final
+         * del inventario y del catálogo por si quedó algún cambio sin notificar.
+         */
         private void cerrar() {
-            persistencia.guardarInventario(inventario);
-            persistencia.guardarCatalogo(catalogo.exportarCatalogo());
-            persistencia.guardarStockConocido(catalogo);
-            persistencia.guardarPedidos(pedidos);
-            persistencia.guardarVentas(ventas.listar());
+            persistencia.guardarInventario(inventario.exportarExistencias(), inventario.exportarReservas());
+            persistencia.guardarCatalogo(catalogo.exportarProductos(), catalogo.exportarStocksConocidos());
             mensajeria.cerrar();
         }
 
@@ -440,8 +445,7 @@ class IntegracionSedesRabbitTest {
         }
 
         private boolean suCarpetaPropiaContieneSolo(String codigoProducto) {
-            EstadoSede estado = persistencia.cargarTodo();
-            Existencia[] existencias = estado.getExistencias();
+            Existencia[] existencias = persistencia.cargarInventario(catalogo.exportarProductos()).getExistencias();
             boolean encontrado = false;
             for (Existencia existencia : existencias) {
                 if (!codigoProducto.equals(existencia.getCodigoProducto())) {

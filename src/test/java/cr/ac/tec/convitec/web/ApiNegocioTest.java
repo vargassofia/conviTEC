@@ -56,11 +56,16 @@ class ApiNegocioTest {
         iniciarSede("ALA");
         JsonArray productos = arreglo(get("/api/inventario"), 200);
 
-        assertEquals(7, productos.size()); // catalogo-inicial.json
+        assertEquals(7, productos.size()); // los 7 productos iniciales del catálogo (Sede.conInventarioReal)
         assertEquals("A01", productos.get(0).getAsJsonObject().get("codigo").getAsString());
+        // La sede arranca con su stock inicial; los productos que no tiene también aparecen, con 0
+        boolean hayAlgunoSinUnidades = false;
         for (JsonElement p : productos) {
-            assertEquals(0, p.getAsJsonObject().get("disponible").getAsInt());
+            int disponible = p.getAsJsonObject().get("disponible").getAsInt();
+            assertTrue(disponible >= 0);
+            hayAlgunoSinUnidades |= disponible == 0;
         }
+        assertTrue(hayAlgunoSinUnidades);
         JsonObject cafe = buscar(productos, "codigo", "C01");
         assertEquals("Café", cafe.get("nombre").getAsString());
         assertEquals(1500.0, cafe.get("precio").getAsDouble(), 0.001);
@@ -69,32 +74,36 @@ class ApiNegocioTest {
     @Test
     void agregarUnidadesActualizaElInventarioYAvisaALasOtrasSedes() throws Exception {
         iniciarSede("ALA");
+        int inicial = disponible("C01");
+        int publicacionesAntes = sede.mensajeria.publicaciones;
         JsonObject r = json(post("/api/inventario/agregar", "{\"codigoProducto\":\"c01\",\"cantidad\":10}"), 200);
 
         assertEquals("C01", r.get("codigoProducto").getAsString());
-        assertEquals(10, r.get("disponible").getAsInt());
+        assertEquals(inicial + 10, r.get("disponible").getAsInt());
         assertFalse(r.has("aviso"));
-        assertEquals(1, sede.mensajeria.publicaciones);
-        assertEquals(10, buscar(arreglo(get("/api/inventario"), 200), "codigo", "C01").get("disponible").getAsInt());
+        assertEquals(publicacionesAntes + 1, sede.mensajeria.publicaciones);
+        assertEquals(inicial + 10, disponible("C01"));
 
         json(post("/api/inventario/agregar", "{\"codigoProducto\":\"C01\",\"cantidad\":5}"), 200);
-        assertEquals(15, buscar(arreglo(get("/api/inventario"), 200), "codigo", "C01").get("disponible").getAsInt());
+        assertEquals(inicial + 15, disponible("C01"));
     }
 
     @Test
     void siNoSePuedeAvisarLasUnidadesIgualSeAgreganConUnAviso() throws Exception {
         iniciarSede("ALA");
+        int inicial = disponible("C01");
         sede.mensajeria.fallarPublicacion = true;
 
         JsonObject r = json(post("/api/inventario/agregar", "{\"codigoProducto\":\"C01\",\"cantidad\":4}"), 200);
-        assertEquals(4, r.get("disponible").getAsInt());
+        assertEquals(inicial + 4, r.get("disponible").getAsInt());
         assertTrue(r.get("aviso").getAsString().contains("no se pudo avisar"));
-        assertEquals(4, buscar(arreglo(get("/api/inventario"), 200), "codigo", "C01").get("disponible").getAsInt());
+        assertEquals(inicial + 4, disponible("C01"));
     }
 
     @Test
     void agregarUnidadesRechazaDatosInvalidos() throws Exception {
         iniciarSede("ALA");
+        int publicacionesAntes = sede.mensajeria.publicaciones;
         assertEquals(400, post("/api/inventario/agregar", "{\"codigoProducto\":\"C01\",\"cantidad\":0}").statusCode());
         assertEquals(400, post("/api/inventario/agregar", "{\"codigoProducto\":\"C01\",\"cantidad\":-3}").statusCode());
         assertEquals(400, post("/api/inventario/agregar", "{\"codigoProducto\":\"C01\"}").statusCode());
@@ -103,7 +112,7 @@ class ApiNegocioTest {
         assertEquals(400, post("/api/inventario/agregar", "{\"cantidad\":3}").statusCode());
         assertTrue(json(post("/api/inventario/agregar", "{\"codigoProducto\":\"ZZ9\",\"cantidad\":3}"), 400)
                 .get("error").getAsString().contains("ZZ9"));
-        assertEquals(0, sede.mensajeria.publicaciones);
+        assertEquals(publicacionesAntes, sede.mensajeria.publicaciones);
         assertEquals(405, get("/api/inventario/agregar").statusCode());
     }
 
@@ -133,6 +142,7 @@ class ApiNegocioTest {
     @Test
     void pedidoConStockLocalSeAcepta() throws Exception {
         iniciarSede("ALA");
+        int inicial = disponible("C01");
         sede.inventario.agregarUnidades("C01", 5);
 
         JsonObject r = json(post("/api/pedidos",
@@ -148,7 +158,7 @@ class ApiNegocioTest {
         assertEquals("Alajuela", detalle.get("nombreSedeSurtidora").getAsString());
         assertNotNull(pedido.getAsJsonObject("salida").get("hora"));
 
-        assertEquals(3, buscar(arreglo(get("/api/inventario"), 200), "codigo", "C01").get("disponible").getAsInt());
+        assertEquals(inicial + 3, disponible("C01"));
         assertEquals(1, arreglo(get("/api/pedidos?estado=pendientes"), 200).size());
     }
 
@@ -188,6 +198,7 @@ class ApiNegocioTest {
     @Test
     void liberiaNoPuedeEntregarFueraDeSuZona() throws Exception {
         iniciarSede("LIB");
+        int inicial = disponible("C01");
         sede.inventario.agregarUnidades("C01", 5);
 
         JsonObject r = json(post("/api/pedidos",
@@ -195,7 +206,7 @@ class ApiNegocioTest {
         assertFalse(r.get("aceptado").getAsBoolean());
         assertTrue(r.get("motivo").getAsString().contains("ruta"));
         // Las unidades reservadas se liberaron
-        assertEquals(5, buscar(arreglo(get("/api/inventario"), 200), "codigo", "C01").get("disponible").getAsInt());
+        assertEquals(inicial + 5, disponible("C01"));
 
         assertTrue(json(post("/api/pedidos",
                 "{\"destino\":\"Cañas\",\"lineas\":[{\"codigoProducto\":\"C01\",\"cantidad\":1}]}"), 200)
@@ -205,6 +216,7 @@ class ApiNegocioTest {
     @Test
     void erroresDelFormularioNoCreanPedidos() throws Exception {
         iniciarSede("ALA");
+        int inicial = disponible("C01");
         sede.inventario.agregarUnidades("C01", 5);
 
         assertEquals(400, post("/api/pedidos", "{\"lineas\":[{\"codigoProducto\":\"C01\",\"cantidad\":1}]}").statusCode());
@@ -222,7 +234,7 @@ class ApiNegocioTest {
         assertEquals(400, post("/api/pedidos", "no es json").statusCode());
 
         assertEquals(0, arreglo(get("/api/pedidos"), 200).size());
-        assertEquals(5, buscar(arreglo(get("/api/inventario"), 200), "codigo", "C01").get("disponible").getAsInt());
+        assertEquals(inicial + 5, disponible("C01"));
     }
 
     @Test
@@ -295,6 +307,11 @@ class ApiNegocioTest {
     private static JsonArray arreglo(HttpResponse<String> r, int estadoEsperado) {
         assertEquals(estadoEsperado, r.statusCode(), r.body());
         return JsonParser.parseString(r.body()).getAsJsonArray();
+    }
+
+    /** Unidades disponibles de un producto en esta sede, según la API. */
+    private int disponible(String codigo) throws IOException, InterruptedException {
+        return buscar(arreglo(get("/api/inventario"), 200), "codigo", codigo).get("disponible").getAsInt();
     }
 
     private HttpResponse<String> get(String ruta) throws IOException, InterruptedException {
