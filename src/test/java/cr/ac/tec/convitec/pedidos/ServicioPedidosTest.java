@@ -63,8 +63,8 @@ class ServicioPedidosTest {
     void persisteElPedidoEnProcesoAntesDeConfirmarlo() {
         inventario.agregarUnidades("B01", 5);
         boolean[] seGuardoEnProceso = {false};
-        servicio.setOyenteCambios(() -> {
-            for (var pedido : servicio.exportarPedidos()) {
+        servicio.establecerOyenteCambios((pedidos, consecutivo) -> {
+            for (var pedido : pedidos) {
                 if (pedido.getEstado() == EstadoPedido.EN_PROCESO) {
                     seGuardoEnProceso[0] = true;
                 }

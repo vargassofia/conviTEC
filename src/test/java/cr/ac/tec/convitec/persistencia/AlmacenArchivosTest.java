@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
@@ -16,29 +17,57 @@ class AlmacenArchivosTest {
     @TempDir
     Path carpeta;
 
-    @Test
-    void guardaYCargaArregloYArchivoInexistenteEsVacio() {
-        AlmacenArchivos almacen = new AlmacenArchivos(carpeta);
-        RegistroMeta[] registros = {new RegistroMeta(14)};
-        almacen.guardarArreglo("meta.json", registros);
-        assertEquals(14, almacen.cargarArreglo("meta.json", RegistroMeta[].class)[0].contadorIds);
-        assertEquals(0, almacen.cargarArreglo("no-existe.json", RegistroMeta[].class).length);
-        assertTrue(almacen.getResultadoCarga().tieneAvisos());
+    /**
+     * Dato de ejemplo para las pruebas. AlmacenArchivos guarda cualquier objeto como JSON,
+     * así que no hace falta usar una clase del programa.
+     */
+    private static final class RegistroPrueba {
+        int version = 1;
+        int valor;
+
+        RegistroPrueba() {
+            // Para Gson
+        }
+
+        RegistroPrueba(int valor) {
+            this.valor = valor;
+        }
+    }
+
+    /** Carga un arreglo de RegistroPrueba con la API actual: vacío si no existe o está dañado. */
+    private static ResultadoCarga<RegistroPrueba[]> cargarPrueba(AlmacenArchivos almacen, String nombre) {
+        return almacen.cargar(nombre, RegistroPrueba[].class, new RegistroPrueba[0], registros -> true);
     }
 
     @Test
-    void contenidoVacioTruncadoYTipoIncorrectoSeAislanComoCorruptos() throws IOException {
+    void guardaYCargaArregloYArchivoInexistenteEsVacio() {
+        AlmacenArchivos almacen = new AlmacenArchivos(carpeta);
+        RegistroPrueba[] registros = {new RegistroPrueba(14)};
+        almacen.guardar("meta.json", registros);
+        assertEquals(14, cargarPrueba(almacen, "meta.json").getValor()[0].valor);
+
+        ResultadoCarga<RegistroPrueba[]> inexistente = cargarPrueba(almacen, "no-existe.json");
+        assertEquals(0, inexistente.getValor().length);
+        assertFalse(inexistente.existia());
+    }
+
+    @Test
+    void contenidoVacioTruncadoYTipoIncorrectoSeAislanComoDanados() throws IOException {
         AlmacenArchivos almacen = new AlmacenArchivos(carpeta);
         String[] invalidos = {"", "[{\"version\":", "{\"version\":1}"};
         String[] archivos = {"vacio.json", "truncado.json", "tipo.json"};
         for (int i = 0; i < archivos.length; i++) {
             Files.writeString(carpeta.resolve(archivos[i]), invalidos[i]);
-            assertEquals(0, almacen.cargarArreglo(archivos[i], RegistroMeta[].class).length);
+            ResultadoCarga<RegistroPrueba[]> resultado = cargarPrueba(almacen, archivos[i]);
+            assertEquals(0, resultado.getValor().length);
+            assertTrue(resultado.existia());
+            assertFalse(resultado.esValido());
             assertFalse(Files.exists(carpeta.resolve(archivos[i])));
         }
         int archivosAislados = 0;
-        for (String aviso : almacen.getResultadoCarga().getAvisos()) {
-            if (aviso.contains(".corrupto-")) {
+        try (DirectoryStream<Path> apartados = Files.newDirectoryStream(carpeta, "*.json.danado-*")) {
+            for (Path apartado : apartados) {
+                assertTrue(Files.isRegularFile(apartado));
                 archivosAislados++;
             }
         }
@@ -49,18 +78,20 @@ class AlmacenArchivosTest {
     void eliminaTemporalDeEscrituraInterrumpida() throws IOException {
         Path temporal = carpeta.resolve("inventario.json.tmp");
         Files.writeString(temporal, "[incompleto");
-        AlmacenArchivos almacen = new AlmacenArchivos(carpeta);
-        assertEquals(0, almacen.cargarArreglo("inventario.json", RegistroExistencia[].class).length);
+        AlmacenArchivos almacen = new AlmacenArchivos(carpeta); // limpia los temporales al crearse
         assertFalse(Files.exists(temporal));
-        assertTrue(almacen.getResultadoCarga().tieneAvisos());
+        ResultadoCarga<RegistroExistencia[]> resultado = almacen.cargar("inventario.json",
+                RegistroExistencia[].class, new RegistroExistencia[0], registros -> true);
+        assertEquals(0, resultado.getValor().length);
+        assertFalse(resultado.existia());
     }
 
     @Test
     void datosDesconocidosEnRegistroSeConservanParaMigracionCompatible() throws IOException {
         Files.writeString(carpeta.resolve("meta.json"),
-                "[{\"version\":1,\"contadorIds\":9,\"campoFuturo\":\"ignorado\"}]");
+                "[{\"version\":1,\"valor\":9,\"campoFuturo\":\"ignorado\"}]");
         AlmacenArchivos almacen = new AlmacenArchivos(carpeta);
-        assertEquals(9, almacen.cargarArreglo("meta.json", RegistroMeta[].class)[0].contadorIds);
+        assertEquals(9, cargarPrueba(almacen, "meta.json").getValor()[0].valor);
     }
 
     @Test
@@ -69,7 +100,7 @@ class AlmacenArchivosTest {
         Files.writeString(archivoComoCarpeta, "archivo");
         AlmacenArchivos almacen = new AlmacenArchivos(archivoComoCarpeta);
         assertThrows(PersistenciaException.class,
-                () -> almacen.guardarArreglo("meta.json", new RegistroMeta[]{new RegistroMeta(1)}));
+                () -> almacen.guardar("meta.json", new RegistroPrueba[]{new RegistroPrueba(1)}));
     }
 
     @Test
@@ -85,8 +116,7 @@ class AlmacenArchivosTest {
                 try {
                     inicio.await();
                     for (int vuelta = 0; vuelta < 30; vuelta++) {
-                        almacen.guardarArreglo("meta.json",
-                                new RegistroMeta[]{new RegistroMeta(valor + vuelta)});
+                        almacen.guardar("meta.json", new RegistroPrueba[]{new RegistroPrueba(valor + vuelta)});
                     }
                 } catch (Throwable e) {
                     error.compareAndSet(null, e);
@@ -98,6 +128,8 @@ class AlmacenArchivosTest {
         inicio.countDown();
         fin.await();
         assertNull(error.get());
-        assertEquals(1, almacen.cargarArreglo("meta.json", RegistroMeta[].class).length);
+        ResultadoCarga<RegistroPrueba[]> resultado = cargarPrueba(almacen, "meta.json");
+        assertTrue(resultado.esValido());
+        assertEquals(1, resultado.getValor().length);
     }
 }
