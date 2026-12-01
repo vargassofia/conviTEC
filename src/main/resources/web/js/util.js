@@ -172,3 +172,40 @@ export function repetirCada(milisegundos, accion) {
 
 /** Cada cuánto se actualizan solas las pantallas que muestran datos de otras sedes. */
 export const ACTUALIZAR_CADA_MS = 30000;
+
+/**
+ * Pregunta de confirmación con el diseño de la página (en lugar del confirm() del navegador).
+ * Usa <dialog>: bloquea el resto de la página, mantiene el foco adentro y se cierra con Esc (= cancelar).
+ *
+ *   if (await confirmar({ titulo: '¿Empezar de nuevo?', mensaje: '...', aceptar: 'Sí, empezar de nuevo' })) { ... }
+ *
+ * @returns {Promise<boolean>} true si la persona eligió el botón de aceptar
+ */
+export function confirmar({ titulo, mensaje, aceptar = 'Aceptar', cancelar = 'Cancelar', peligro = false }) {
+  return new Promise((resolver) => {
+    const dialogo = document.createElement('dialog');
+    dialogo.className = 'dialogo';
+    dialogo.setAttribute('aria-labelledby', 'dialogo-titulo');
+    dialogo.innerHTML = `
+      <form method="dialog" class="dialogo-contenido">
+        <h2 id="dialogo-titulo">${escapar(titulo)}</h2>
+        <p>${escapar(mensaje)}</p>
+        <div class="acciones-formulario dialogo-acciones">
+          <button class="boton boton-secundario" value="cancelar" type="submit">${escapar(cancelar)}</button>
+          <button class="boton${peligro ? ' boton-peligro' : ''}" value="aceptar" type="submit">${escapar(aceptar)}</button>
+        </div>
+      </form>`;
+    document.body.appendChild(dialogo);
+    // Si la persona cambia de sección (por ejemplo, con "Atrás" del navegador), cuenta como cancelar
+    const alCambiarSeccion = () => dialogo.close('cancelar');
+    window.addEventListener('hashchange', alCambiarSeccion);
+    dialogo.addEventListener('close', () => {
+      window.removeEventListener('hashchange', alCambiarSeccion);
+      resolver(dialogo.returnValue === 'aceptar');
+      dialogo.remove();
+    });
+    dialogo.showModal();
+    // El foco empieza en "Cancelar": así un Enter apurado no hace la acción
+    dialogo.querySelector('[value="cancelar"]').focus();
+  });
+}

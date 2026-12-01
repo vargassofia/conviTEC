@@ -3,13 +3,16 @@
 
 import { obtener, enviar } from './api.js';
 import { MapaConviTEC } from './mapa.js';
-import { colones, escapar, plural, textoCamino, textoMinutos } from './util.js';
+import {
+  colones, confirmar, escapar, plural, textoCamino, textoMinutos,
+} from './util.js';
 
 /**
  * Muestra la pantalla dentro del contenedor.
  * @returns {Function} función que limpia la pantalla al salir (destruye el mapa)
  */
 export function montarEntregas(contenedor, sede) {
+  let activa = true; // false al salir de la pantalla
   contenedor.insertAdjacentHTML('beforeend', `
     <div class="entregas">
       <section class="panel-entregas tarjeta" aria-labelledby="titulo-salida">
@@ -206,16 +209,25 @@ export function montarEntregas(contenedor, sede) {
     return hora;
   }
 
-  $('boton-iniciar').addEventListener('click', (evento) => {
+  $('boton-iniciar').addEventListener('click', async (evento) => {
+    const boton = evento.currentTarget;
     const hora = exigirHora();
     if (!hora) {
       return;
     }
-    if (estado && estado.iniciado && estado.hayPendientes && estado.entregados > 0
-      && !confirm('La salida actual todavía tiene entregas pendientes. ¿Desea empezar de nuevo?')) {
-      return;
+    if (estado && estado.iniciado && estado.hayPendientes && estado.entregados > 0) {
+      const seguir = await confirmar({
+        titulo: '¿Empezar la salida de nuevo?',
+        mensaje: 'La salida actual todavía tiene entregas pendientes. Si empieza de nuevo, el recorrido se '
+          + 'calcula otra vez desde la sede. Las entregas ya hechas siguen registradas.',
+        aceptar: 'Sí, empezar de nuevo',
+        cancelar: 'No, seguir con la actual',
+      });
+      if (!seguir || !activa) {
+        return;
+      }
     }
-    ejecutar(evento.currentTarget, 'Preparando…', async () => {
+    ejecutar(boton, 'Preparando…', async () => {
       const e = await enviar('/api/entregas/iniciar', { horaSalida: hora });
       pintarEstado(e);
       if (e.totalPedidos === 0) {
@@ -340,6 +352,7 @@ export function montarEntregas(contenedor, sede) {
   cargar();
 
   return () => {
+    activa = false;
     if (mapa) {
       mapa.destruir();
       mapa = null;
