@@ -1,75 +1,111 @@
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\app\ArgumentosSede.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\app\ComandoConsola.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\app\ConsolaSede.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\app\Main.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\app\Sede.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\AVLTree.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\CatalogoGlobal.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\DisponibilidadSede.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ExistenciaInventario.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\InventarioLocal.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ProductoCatalogo.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ReservaPersistida.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ServicioInventario.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ServicioInventarioException.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\config\ConfigException.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\config\ConfigSede.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\config\SedesConocidas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\demo\CatalogoGlobalDemo.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\demo\InventarioDemo.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\entregas\RepositorioVentasMemoria.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\entregas\ServicioEntregas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\Comparador.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\Ordenamiento.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\ProductoEstrella.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\ResumenProducto.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\ServicioEstadisticas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\estructuras\ArbolAVL.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\ArchivoRutasDTO.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\CargadorGrafo.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\Dijkstra.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\Grafo.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\GrafoException.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\MinHeap.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\ResultadoDijkstra.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\ResultadoRuta.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\RutaDTO.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\Mensaje.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\MensajeriaException.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\MensajeriaRabbit.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\ProcesadorMensajes.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\RespuestaReserva.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\RespuestasPendientes.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\TipoMensaje.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\TopologiaRabbit.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\DetalleVenta.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Existencia.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Pedido.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Producto.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Venta.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\ParadaEntrega.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\PlanificadorEntregas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\RecorridoEntrega.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\SalidasDiarias.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\ServicioRutas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\SolicitudEntrega.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\ICatalogoGlobal.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IGestorPedidos.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IInventarioLocal.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IMensajeria.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IRepositorioVentas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IServicioEstadisticas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IServicioRutas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\ApiNoEncontrada.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\ApiSede.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\CargadorUbicaciones.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\ControladorEntregas.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\EstadoEntregasDTO.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\FuentePendientes.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\ManejadorApi.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\MapaDTO.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\PendientesDemo.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\RecursosEstaticos.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\RespuestaHttp.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\ServidorWeb.java
-C:\Users\tecni\IdeaProjects\conviTEC\src\main\java\cr\ac\tec\convitec\web\ServidorWebException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\acceso\AccesoException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\acceso\Contrasenas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\acceso\RegistroCuenta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\acceso\ServicioAcceso.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\acceso\Sesion.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\app\ArgumentosSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\app\ComandoConsola.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\app\ConsolaSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\app\Main.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\app\Sede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\AVLTree.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\CatalogoGlobal.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\DisponibilidadSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ExistenciaInventario.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\InventarioLocal.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ProductoCatalogo.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ReservaPersistida.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ServicioInventario.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\catalogo\ServicioInventarioException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\config\ConfigException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\config\ConfigSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\config\SedesConocidas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\demo\CatalogoGlobalDemo.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\demo\InventarioDemo.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\entregas\RepositorioVentasArchivo.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\entregas\RepositorioVentasMemoria.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\entregas\ServicioEntregas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\Comparador.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\Ordenamiento.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\ProductoEstrella.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\ResumenProducto.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\estadisticas\ServicioEstadisticas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\estructuras\ArbolAVL.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\ArchivoRutasDTO.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\CargadorGrafo.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\Dijkstra.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\Grafo.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\GrafoException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\MinHeap.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\ResultadoDijkstra.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\ResultadoRuta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\grafo\RutaDTO.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\Mensaje.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\MensajeriaException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\MensajeriaRabbit.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\ProcesadorMensajes.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\RespuestaReserva.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\RespuestasPendientes.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\TipoMensaje.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\mensajeria\TopologiaRabbit.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\DetallePedido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\DetalleVenta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\EstadoPedido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Existencia.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Pedido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Producto.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\modelo\Venta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\pedidos\ResultadoPedido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\pedidos\ServicioPedidos.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\pedidos\SolicitudLinea.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\AlmacenArchivos.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\EstadoSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\LiberacionPendiente.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\OyenteCambios.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\PersistenciaException.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\PersistenciaSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RecuperacionSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroDetallePedido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroDetalleVenta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroExistencia.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroMeta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroPedido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroProducto.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroReserva.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroStockConocido.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\RegistroVenta.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\ResultadoCarga.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\persistencia\ResultadoRecuperacion.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\ParadaEntrega.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\PlanificadorEntregas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\RecorridoEntrega.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\SalidasDiarias.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\ServicioRutas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\rutas\SolicitudEntrega.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\ICatalogoGlobal.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IGestorPedidos.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IInventarioLocal.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IMensajeria.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IRepositorioVentas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IServicioEstadisticas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\servicios\IServicioRutas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ApiNoEncontrada.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ApiSede.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\CargadorUbicaciones.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ControladorAcceso.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ControladorEntregas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ControladorEstadisticas.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ControladorInventario.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ControladorPedidos.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\Cookies.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\EstadoEntregasDTO.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\FiltroSesion.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\FuentePendientes.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ManejadorApi.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\MapaDTO.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\PedidosFuentePendientes.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\RecursosEstaticos.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\RespuestaHttp.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ServiciosWeb.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ServidorWeb.java
+C:\Users\Usuario\OneDrive\Documentos\Tec\2026\Segundo semestre\Algoritmos y estructuras de datos\conviTec\conviTEC\src\main\java\cr\ac\tec\convitec\web\ServidorWebException.java

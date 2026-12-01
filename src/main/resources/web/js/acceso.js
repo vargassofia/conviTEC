@@ -24,24 +24,97 @@ export function montarAcceso(contenedor, estado, { aviso = '', alEntrar }) {
     return `${window.location.protocol}//${window.location.hostname}:${s.puerto}/`;
   }
 
+  // ---------------------------------------------------------------------------
+  // Estado de las otras sedes (abierta / no abierta)
+  // ---------------------------------------------------------------------------
+
+  /** Estado de cada sede: 'revisando', 'abierta' o 'cerrada'. Esta sede siempre está abierta. */
+  const estadoSedes = {};
+  estado.sedes.forEach((s) => { estadoSedes[s.codigo] = s.esEstaSede ? 'abierta' : 'revisando'; });
+
+  /**
+   * ¿Responde el programa de esa sede? Se pide su /api/acceso en modo "no-cors": la página no puede leer
+   * la respuesta (es otra dirección), pero la petición se completa si el programa está corriendo y falla
+   * si no hay nada escuchando en ese puerto. No hace falta cambiar nada en el servidor.
+   */
+  async function revisarSede(s) {
+    const control = new AbortController();
+    const limite = setTimeout(() => control.abort(), 2500);
+    try {
+      await fetch(`${direccionDe(s)}api/acceso`, { mode: 'no-cors', cache: 'no-store', signal: control.signal });
+      return 'abierta';
+    } catch {
+      return 'cerrada';
+    } finally {
+      clearTimeout(limite);
+    }
+  }
+
+  async function revisarSedes() {
+    const otras = estado.sedes.filter((s) => !s.esEstaSede && s.puerto);
+    const resultados = await Promise.all(otras.map(revisarSede));
+    let cambio = false;
+    otras.forEach((s, i) => {
+      if (estadoSedes[s.codigo] !== resultados[i]) {
+        estadoSedes[s.codigo] = resultados[i];
+        cambio = true;
+      }
+    });
+    if (cambio) {
+      pintarOpcionesSede();
+    }
+  }
+
+  function opcionSede(s) {
+    const estadoSede = s.puerto ? estadoSedes[s.codigo] : 'cerrada';
+    let detalle;
+    if (s.esEstaSede) {
+      detalle = 'Esta sede';
+    } else if (estadoSede === 'abierta') {
+      detalle = '<span class="punto-estado punto-abierta" aria-hidden="true"></span>Abierta · ir a su página';
+    } else if (estadoSede === 'revisando') {
+      detalle = 'Revisando…';
+    } else {
+      detalle = '<span class="punto-estado punto-cerrada" aria-hidden="true"></span>No está abierta en esta computadora';
+    }
+    const contenido = `
+            <span class="sede-insignia" style="background:${COLORES_SEDE[s.codigo] || 'var(--marca)'}">${escapar(s.codigo)}</span>
+            <span class="opcion-sede-texto"><strong>${escapar(s.nombre)}</strong>
+              <span>${detalle}</span></span>`;
+    if (s.esEstaSede) {
+      return `<span class="opcion-sede opcion-sede-actual" aria-current="true">${contenido}</span>`;
+    }
+    if (estadoSede === 'abierta') {
+      return `<a class="opcion-sede" href="${escapar(direccionDe(s))}">${contenido}</a>`;
+    }
+    return `<span class="opcion-sede opcion-sede-inactiva" aria-disabled="true"
+      title="Para entrar a ${escapar(s.nombre)}, primero inicie el programa de esa sede.">${contenido}</span>`;
+  }
+
+  function htmlOpcionesSede() {
+    return estado.sedes.map(opcionSede).join('');
+  }
+
+  function pintarOpcionesSede() {
+    const caja = contenedor.querySelector('#opciones-sede');
+    if (caja) {
+      caja.innerHTML = htmlOpcionesSede();
+    }
+    const nota = contenedor.querySelector('#nota-sedes');
+    if (nota) {
+      const hayCerradas = estado.sedes.some((s) => !s.esEstaSede && estadoSedes[s.codigo] === 'cerrada');
+      nota.hidden = !hayCerradas;
+    }
+  }
+
   function selectorSedes() {
     return `
       <fieldset class="selector-sedes">
         <legend>¿En qué sede va a trabajar?</legend>
-        <div class="opciones-sede">${estado.sedes.map((s) => {
-    const contenido = `
-            <span class="sede-insignia" style="background:${COLORES_SEDE[s.codigo] || 'var(--marca)'}">${escapar(s.codigo)}</span>
-            <span class="opcion-sede-texto"><strong>${escapar(s.nombre)}</strong>
-              <span>${s.esEstaSede ? 'Esta sede' : 'Abrir su página'}</span></span>`;
-    if (s.esEstaSede) {
-      return `<span class="opcion-sede opcion-sede-actual" data-sede-opcion="${escapar(s.codigo)}" aria-current="true">${contenido}</span>`;
-    }
-    if (!s.puerto) {
-      return `<span class="opcion-sede opcion-sede-inactiva" data-sede-opcion="${escapar(s.codigo)}">${contenido}</span>`;
-    }
-    return `<a class="opcion-sede" data-sede-opcion="${escapar(s.codigo)}" href="${escapar(direccionDe(s))}">${contenido}</a>`;
-  }).join('')}</div>
+        <div class="opciones-sede" id="opciones-sede" aria-live="polite">${htmlOpcionesSede()}</div>
         <p class="ayuda">Cada sede tiene sus propias cuentas. Si elige otra sede, se abrirá su página para iniciar sesión allá.</p>
+        <p class="ayuda" id="nota-sedes" hidden>Las sedes en gris no tienen su programa abierto. Para usarlas,
+          inicie su programa (por ejemplo <code>java -jar target/convitec-sede.jar ALA</code>); la tarjeta se activa sola.</p>
       </fieldset>`;
   }
 
@@ -125,6 +198,7 @@ export function montarAcceso(contenedor, estado, { aviso = '', alEntrar }) {
         <p class="acceso-pie">Sistema de pedidos de las sedes ConviTEC</p>
       </div>`;
     activar();
+    pintarOpcionesSede();
     const primero = contenedor.querySelector(modo === 'entrar' ? '#acceso-usuario' : '#acceso-codigo');
     if (primero) {
       primero.focus();
@@ -225,4 +299,14 @@ export function montarAcceso(contenedor, estado, { aviso = '', alEntrar }) {
   document.documentElement.dataset.sede = sede.codigo;
   document.title = `ConviTEC · ${sede.nombre} · Iniciar sesión`;
   pintar();
+  pintarOpcionesSede();
+
+  // Se revisa al abrir y cada 8 segundos: si alguien inicia otra sede, su tarjeta se activa sola.
+  // Al entrar la página se recarga, y con eso se detiene.
+  revisarSedes();
+  setInterval(() => {
+    if (!document.hidden && contenedor.querySelector('#opciones-sede')) {
+      revisarSedes();
+    }
+  }, 8000);
 }

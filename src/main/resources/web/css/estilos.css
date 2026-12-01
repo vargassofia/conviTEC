@@ -708,15 +708,17 @@ a { color: var(--sede); }
   display: flex;
   gap: 4px;
   margin-bottom: 18px;
-  border-bottom: 2px solid var(--borde);
+  /* La línea gris va como sombra interior: así la de la pestaña activa queda encima sin salirse
+     del contenedor (con un borde y margen negativo, el navegador mostraba una barra de desplazamiento) */
+  box-shadow: inset 0 -2px 0 var(--borde);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .pestana {
   min-height: 46px;
   padding: 10px 18px;
   border: 0;
   border-bottom: 3px solid transparent;
-  margin-bottom: -2px;
   background: none;
   color: var(--texto-suave);
   font: inherit;
@@ -1071,11 +1073,18 @@ input[type="number"], input[type="date"], select {
 }
 a.opcion-sede:hover { border-color: #b8c2cc; background: var(--fondo); }
 .opcion-sede .sede-insignia { min-width: 48px; height: 32px; font-size: 0.9rem; }
+.opcion-sede { min-width: 0; }
+.opcion-sede .sede-insignia { flex: none; }
 .opcion-sede-texto { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .opcion-sede-texto span { color: var(--texto-suave); font-size: 0.82rem; }
 .opcion-sede-actual { border: 2px solid var(--sede); background: var(--sede-suave); }
 .opcion-sede-actual .opcion-sede-texto span { color: var(--sede); font-weight: 700; }
-.opcion-sede-inactiva { opacity: 0.55; }
+.opcion-sede-inactiva { background: var(--fondo); border-style: dashed; cursor: not-allowed; }
+.opcion-sede-inactiva .sede-insignia { filter: grayscale(1); opacity: 0.55; }
+.opcion-sede-inactiva strong { color: var(--texto-suave); }
+.punto-estado { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
+.punto-abierta { background: var(--exito); }
+.punto-cerrada { background: #9aa5b1; }
 
 .form-acceso { display: flex; flex-direction: column; gap: 14px; }
 .campo input[type="text"], .campo input[type="password"] {
@@ -1112,6 +1121,28 @@ a.opcion-sede:hover { border-color: #b8c2cc; background: var(--fondo); }
 #lista-cuentas { padding: 16px 20px; }
 
 /* ------------------------------------------------------------------ */
+/* Aviso de confirmación (util.js: confirmar) y barra de Pedidos       */
+/* ------------------------------------------------------------------ */
+
+.dialogo {
+  width: min(540px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio);
+  border-top: 5px solid var(--sede);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: 0 20px 50px rgba(16, 24, 40, 0.25);
+}
+.dialogo::backdrop { background: rgba(16, 24, 40, 0.45); }
+.dialogo-contenido { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+.dialogo-contenido h2 { font-size: 1.25rem; }
+.dialogo-acciones { justify-content: flex-end; margin-top: 8px; }
+.boton-peligro { background: var(--error); }
+
+.acciones-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
+
+/* ------------------------------------------------------------------ */
 /* Pantallas pequeñas                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -1135,6 +1166,8 @@ a.opcion-sede:hover { border-color: #b8c2cc; background: var(--fondo); }
   .contador-cantidad { justify-content: flex-end; }
   .campos-agregar { grid-template-columns: 1fr; }
   .campos-cuenta { grid-template-columns: 1fr; }
+  .dialogo-acciones .boton { flex: 1 1 100%; }
+  .acciones-barra { margin-left: 0; }
   .acceso-tarjeta { padding: 22px 18px; }
   .acceso-pagina { padding-top: 28px; }
   .pasos li { font-size: 0.85rem; padding: 8px; flex-direction: column; text-align: center; gap: 4px; }
@@ -1189,4 +1222,6 @@ a.opcion-sede:hover { border-color: #b8c2cc; background: var(--fondo); }
 @media (max-width: 420px) {
   .proxima-salida { display: none !important; }
   .encabezado { gap: 10px; }
+  .opciones-sede { grid-template-columns: minmax(0, 1fr); }
+  .acceso-tarjeta code { white-space: normal; }
 }
