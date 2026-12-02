@@ -12,7 +12,7 @@ Este documento explica el diseño y las decisiones que lo justifican. Los diagra
 | [secuencias.md](secuencias.md) | Pedido exitoso entre 2 sedes, rechazo por stock, rechazo por ruta, timeout y salida de entregas paso a paso |
 | [clases-persona3.md](clases-persona3.md) | Diagramas de clases de `grafo`, `rutas`, `modelo` (ventas), `entregas`, `estadisticas`, `mensajeria`, `config` y `app` |
 
-**Estado.** Están implementados y probados (166 pruebas JUnit) el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque. Faltan la interfaz web y la API REST (Persona 1), y el inventario, el catálogo global, los pedidos y la persistencia (Persona 2). Esas partes aparecen en los diagramas como **«pendiente»**, con el nombre de la interfaz que deben implementar.
+**Estado.** Están implementados y probados (166 pruebas JUnit) el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque. La interfaz web, la API REST y el control de acceso (Persona 1) están implementados y probados; su diseño se explica en las decisiones 15 a 23. Faltan el inventario, el catálogo global, los pedidos y la persistencia (Persona 2). Esas partes aparecen en los diagramas como **«pendiente»**, con el nombre de la interfaz que deben implementar.
 
 ## Organización
 
@@ -30,6 +30,8 @@ El código está en `cr.ac.tec.convitec`, separado por responsabilidad:
 | `servicios` | Interfaces (contratos) entre los módulos de las integrantes |
 | `demo` | Inventario y catálogo provisionales, para probar sin el código de la Persona 2 |
 | `app` | Arranque (`Main`, `Sede`) y consola de prueba |
+| `web` | Servidor HTTP, API REST, controladores de cada pantalla y archivos de la página (`src/main/resources/web`) |
+| `acceso` | Cuentas, contraseñas cifradas, código de acceso y sesiones de la página |
 
 ## Decisiones de diseño
 
@@ -146,6 +148,138 @@ Todo se implementa con arreglos nativos:
 - Los getters de arreglos devuelven copias, para mantener la inmutabilidad.
 
 La única importación de `java.util` en el código es `java.util.concurrent.TimeoutException`, una excepción del cliente de RabbitMQ que hay que atrapar y que no es una colección.
+
+## Interfaz web, API REST y acceso (Persona 1)
+
+Cada sede sirve su propia página web desde el mismo programa Java, en su puerto (LIB 8081, ALA 8082, SJO 8083, LIM 8084). La página no guarda datos: todo lo pide a la API REST de su sede, y la API usa los servicios reales de esa sede (inventario, pedidos, rutas, entregas y estadísticas). Así se mantiene la separación en capas: interfaz (página) → API (paquete `web`) →lógica de negocio (servicios) → estructuras y persistencia.
+
+```mermaid
+flowchart LR
+    N["Navegador<br/>(HTML, CSS y JavaScript)"] -- "HTTP + JSON<br/>cookie de sesión" --> F
+    subgraph S["Programa de una sede"]
+        subgraph W["Paquete web"]
+            F["FiltroSesion<br/>sesión y encabezado X-ConviTEC"] --> M["ManejadorApi<br/>errores → códigos HTTP"]
+            M --> CA["ControladorAcceso"]
+            M --> CI["ControladorInventario"]
+            M --> CP["ControladorPedidos"]
+            M --> CE["ControladorEntregas"]
+            M --> CS["ControladorEstadisticas"]
+        end
+        CA --> SA["ServicioAcceso<br/>(paquete acceso)"]
+        CI --> SI["ServicioInventario"]
+        CP --> SP["ServicioPedidos"]
+        CE --> SR["ServicioRutas"]
+        CE --> SE["ServicioEntregas"]
+        CS --> SES["ServicioEstadisticas"]
+        SA --> D[("datos/COD/<br/>archivos JSON")]
+        SI --> D
+        SP --> D
+        SE --> D
+        SP -- "reservas" --> R["RabbitMQ"]
+        SI -- "stock" --> R
+    end
+```
+
+Flujo de un pedido registrado desde la página:
+
+```mermaid
+sequenceDiagram
+    actor U as Dependiente
+    participant P as Página (nuevo-pedido.js)
+    participant F as FiltroSesion
+    participant C as ControladorPedidos
+    participant S as ServicioPedidos
+    participant Q as RabbitMQ / otras sedes
+    U->>P: Elige productos, cantidades y destino
+    P->>P: Valida cantidades (1 a 1000) y que haya destino
+    P->>F: POST /api/pedidos (cookie + X-ConviTEC: 1)
+    F->>F: ¿Sesión válida? ¿Encabezado de la página?
+    F->>C: Continúa (o 401 / 403)
+    C->>C: Valida destino en el grafo y las líneas
+    C->>S: registrarPedido(destino, líneas)
+    S->>Q: Reserva en las sedes que aportan (decisión 9)
+    Q-->>S: Reservado / rechazado / sin respuesta
+    S-->>C: ResultadoPedido (aceptado o motivo)
+    C-->>P: 200 JSON { aceptado, pedido, motivo }
+    P-->>U: "Pedido aceptado" o "Pedido rechazado" con el motivo
+```
+
+### 15. Servidor HTTP del JDK y API REST con JSON
+**Requerimiento:** RNF-01, RNF-02, RNF-15 y RNF-17.
+
+El servidor usa `com.sun.net.httpserver`, que viene incluido en el JDK. Se descartó un framework como Spring Boot porque agrega decenas de dependencias, cambia la forma de arrancar el programa y no aporta nada que este proyecto necesite: la API tiene unas 20 rutas, todas sencillas. `ServidorWeb` registra cada ruta con su controlador, y `ManejadorApi` concentra lo que es común a todas:
+- revisa que la ruta sea exacta y que el método esté permitido (404 y 405);
+- convierte las excepciones del backend en códigos HTTP: dato inválido → 400, sin sesión → 401, sin permiso → 403, conflicto → 409, ubicación inexistente → 422, demasiados intentos → 429, RabbitMQ caído → 503 y cualquier otro error → 500;
+- responde siempre en JSON con la misma forma, `{ "estado": 400, "error": "…" }`, con el mensaje ya escrito para la persona que usa la página.
+
+El servidor atiende **una petición a la vez** (un solo hilo). Así, los servicios con estado, como la salida del vehículo paso a paso, nunca reciben dos peticiones al mismo tiempo, y la consola de la sede sigue funcionando en su propio hilo. Con el volumen de una sede, una petición a la vez es suficiente. Los datos se convierten a JSON con Gson, siempre desde y hacia arreglos, nunca a colecciones (RNF-03).
+
+### 16. Página sin frameworks, servida por la propia sede
+**Requerimiento:** RNF-02, RNF-21, RNF-24 y RNF-25.
+
+La página está hecha con HTML, CSS y JavaScript estándar, sin React ni herramientas de compilación. Los archivos van dentro del `.jar` (`src/main/resources/web`) y los sirve `RecursosEstaticos`, que impide pedir archivos fuera de esa carpeta. Así, la sede no necesita instalar nada más: con Java basta.
+
+Cada pantalla es un módulo de JavaScript (`inventario.js`, `pedidos.js`, `entregas.js`…) con una función que la dibuja y otra que la limpia al salir (por ejemplo, destruye el mapa). La navegación usa la dirección (`#pedidos`, `#entregas`), por lo que el botón "Atrás" del navegador funciona.
+
+La página está pensada para personal con poca experiencia en tecnología (RNF-24):
+- lenguaje sencillo, en español, con montos en colones y fechas de Costa Rica (RNF-25);
+- mensajes de error que explican qué hacer, y confirmación antes de acciones importantes;
+- un color fijo por sede, para que siempre se sepa en cuál se está trabajando;
+- tablas que en el celular se convierten en tarjetas, y navegación por teclado.
+
+### 17. La lógica y el orden de los datos quedan en el servidor
+**Requerimiento:** RNF-06 y RNF-15.
+
+El navegador **solo muestra** los datos: no calcula rutas, no decide si un pedido se acepta y no ordena listas. El historial de ventas, el ranking de productos y los peores pedidos llegan ya ordenados desde Java, con el MergeSort propio (decisión 7), y en el código de la página no se usa `sort()`. La página sí valida algunos datos antes de enviarlos (cantidades, campos vacíos) para avisar rápido, pero el servidor vuelve a validar todo, porque es el único que decide.
+
+### 18. Mapa con Leaflet y OpenStreetMap
+**Requerimiento:** RF-20 y RNF-21.
+
+El recorrido de entregas se dibuja con **Leaflet 1.9.4**, una biblioteca gratuita de mapas, copiada dentro del proyecto para no depender de un servidor externo; el fondo del mapa usa los mapas libres de **OpenStreetMap**. Las coordenadas de cada lugar están en `ubicaciones.json` y se usan **solo para dibujar**: los tiempos y los caminos salen siempre del grafo y de Dijkstra. Las rutas se dibujan como líneas rectas entre lugares conectados, igual que en el grafo, y la zona aislada de Guanacaste se marca aparte. Si no hay internet, los puntos y las rutas se dibujan igual, solo sin el fondo del mapa.
+
+### 19. Salida de entregas paso a paso en el servidor
+**Requerimiento:** RF-13, RF-15, RF-16, RF-18 y RF-21.
+
+`ControladorEntregas` guarda el estado de la salida en curso: la hora, las paradas hechas y las pendientes. Cada vez que se presiona **"Calcular siguiente punto de entrega"**:
+1. pide la siguiente parada a `ServicioRutas`, que ejecuta Dijkstra desde la ubicación actual (decisión 3);
+2. registra las ventas de esa parada con `ServicioEntregas` (decisión 6);
+3. devuelve el estado actualizado, que la página dibuja en el mapa.
+
+La **vista previa** del recorrido completo usa un planificador aparte, así que se puede consultar sin entregar nada ni interrumpir la salida en curso. Si al registrar una venta ocurre un error, la parada se muestra con un aviso en lugar de detener la salida.
+
+### 20. Actualización periódica en lugar de conexión permanente
+**Requerimiento:** RF-01 y RF-05.
+
+Cuando otra sede cambia su stock, el cambio llega por RabbitMQ al backend (decisión 8). Para que la página lo muestre, las pantallas de **Inicio** e **Inventario** vuelven a pedir sus datos **cada 30 segundos**. Se eligió así, en lugar de una conexión permanente con el navegador (WebSocket), porque es más simple, no necesita bibliotecas nuevas y funciona con el servidor de un solo hilo. Para no gastar recursos:
+- la pantalla solo se vuelve a dibujar si los datos cambiaron;
+- no se pide nada mientras la pestaña del navegador está oculta;
+- si una actualización falla, se conservan los últimos datos en lugar de mostrar un error.
+
+Estas peticiones automáticas llevan el encabezado `X-ConviTEC-Automatica`, para que **no cuenten como actividad** y la sesión pueda cerrarse por inactividad (decisión 21). La pantalla **Pedidos** no se actualiza sola, para no cerrar el detalle que la persona está leyendo; tiene un botón **Actualizar**.
+
+### 21. Acceso por sede con contraseñas cifradas
+**Requerimiento:** RF-25, RF-26 y RNF-19.
+
+El enunciado indica que cada sede accede solo a sus propios registros. Para que esto no dependa de la buena voluntad de quien abre la página, cada sede exige **inicio de sesión**, y **cada sede tiene sus propias cuentas**, guardadas en `datos/COD/acceso/cuentas.json`. Una cuenta de San José no sirve en Limón.
+
+- **Contraseñas:** nunca se guardan. Se guarda una sal aleatoria y el resultado de PBKDF2-HMAC-SHA256 con 120 000 repeticiones (incluido en el JDK), lo que hace muy costoso adivinarlas aunque alguien copie el archivo. La comparación tarda lo mismo acierte o no, y si el usuario no existe se hace el mismo cálculo, para que el tiempo de respuesta no revele qué usuarios existen.
+- **Primera cuenta y recuperación:** al arrancar sin cuentas, la sede muestra en su consola un **código de acceso** de un solo uso, que vence en 60 minutos y se anula tras 5 intentos incorrectos. El comando `codigo-acceso` genera otro para recuperar el acceso. Solo lo ve quien está frente a la computadora de la sede.
+- **Cuentas:** desde la sección *Cuentas* se crean cuentas, se cambian contraseñas y se activan o desactivan, **solo de la propia sede** y siempre confirmando con la contraseña de quien hace el cambio. Nadie puede desactivar su propia cuenta, así la sede nunca queda sin acceso. No hay roles (decisión del grupo); un rol de administrador queda como mejora futura.
+- **Sesiones:** se cierran tras **30 minutos sin uso** y a las 12 horas en cualquier caso. Tras 5 contraseñas incorrectas seguidas hay que esperar 30 segundos, y el doble en cada nuevo fallo, hasta 15 minutos.
+- **Estructuras propias:** las cuentas y las sesiones se guardan en el árbol AVL del proyecto, sin colecciones de Java (RNF-03). Las sesiones viven solo en memoria: si la sede se reinicia, hay que volver a entrar.
+
+### 22. Protección de la API
+**Requerimiento:** RNF-17 y RNF-19.
+
+Proteger solo las pantallas no basta, porque cualquiera podría llamar a la API directamente. Por eso `FiltroSesion` se pone delante de **todas** las rutas `/api/`, salvo las de iniciar sesión:
+- **Sesión:** si la cookie no trae una sesión válida, responde 401, y la página muestra la pantalla de inicio de sesión. La cookie se llama distinto en cada sede (`convitec_SJO`, `convitec_LIM`…), porque el navegador comparte las cookies entre puertos de una misma computadora. Es `HttpOnly`, para que el JavaScript no pueda leerla, y `SameSite=Strict`, para que otros sitios no la envíen.
+- **Origen de la petición:** toda petición que cambia algo (`POST`) debe traer el encabezado `X-ConviTEC: 1`, que agrega la página. Otra página web no puede agregarlo sin permiso del servidor, y así se impide que un sitio ajeno haga pedidos a nombre de quien tiene la sesión abierta.
+- **Identificador de sesión:** es un valor aleatorio de 32 bytes, y en memoria se guarda solo su huella SHA-256, no el valor original.
+
+### 23. Elección de sede y estado de las demás
+**Requerimiento:** RNF-09, RNF-11 y RNF-24.
+
+La pantalla de inicio de sesión muestra las cuatro sedes, y elegir otra abre su página. Para no enviar a nadie a una página que no carga, la pantalla revisa cada 8 segundos si el programa de cada sede responde en su puerto, y muestra en gris las que no están abiertas. La revisión solo pregunta si hay un programa escuchando: **no lee ningún dato** de la otra sede, por lo que se respeta que las sedes no accedan a la información de las demás (RNF-11). Como cada sede es un programa independiente (RNF-09), la revisión solo detecta las sedes **de la misma computadora**; las de la otra computadora aparecen como "No está abierta en esta computadora", y se usan desde su propia computadora.
 
 ## Cómo exportar los diagramas
 
