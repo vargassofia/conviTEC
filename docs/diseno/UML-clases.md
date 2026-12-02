@@ -211,9 +211,9 @@ classDiagram
 
 ```mermaid
 classDiagram
-    class ArbolAVL~K,V~ {
+    class ArbolAVL {
     }
-    class AVLTree~K,V~ {
+    class AVLTree {
         -Nodo raiz
         -int cantidad
         +insertar(K clave, V valor) boolean
@@ -221,11 +221,11 @@ classDiagram
         +buscar(K clave) V
         +eliminar(K clave) boolean
         +tamano() int
-        +recorrerEnOrden(Visitante~K,V~ visitante) void
+        +recorrerEnOrden(Visitante visitante) void
         +valoresEnOrden() Object[]
         +clavesEnOrden() Object[]
     }
-    class Visitante~K,V~ {
+    class Visitante {
         <<interface>>
         +visitar(K clave, V valor) void
     }
@@ -236,7 +236,7 @@ classDiagram
         -Nodo izquierdo
         -Nodo derecho
     }
-    class MinHeap~T~ {
+    class MinHeap {
         -Object[] elementos
         -int tamano
         +insertar(T elemento) void
@@ -266,15 +266,15 @@ classDiagram
     NodoPendiente --> Pedido : pedido
 ```
 
-`ArbolAVL` es un subtipo vacío de `catalogo.AVLTree`; el nodo privado está declarado en `AVLTree`, no en `ArbolAVL`. `MinHeap` recibe un `Comparator` en su constructor, pero no se dibuja ese tipo de biblioteca ni existe una clase `Criterio` del proyecto. `Dijkstra` implementa su búsqueda con arreglos y no usa `MinHeap`. `ServicioPedidos` mantiene sus pedidos pendientes mediante una cadena privada de `NodoPendiente`; no hay una clase reutilizable `ListaEnlazada` ni `Cola`.
+`ArbolAVL<K,V>` es un subtipo vacío de `catalogo.AVLTree<K,V>`; el nodo privado está declarado en `AVLTree`, no en `ArbolAVL`. Los parámetros genéricos se expresan en esta nota para mantener compatibilidad con los parsers Mermaid de IntelliJ. `CatalogoGlobal` instancia `ArbolAVL<String, Producto>` y `ArbolAVL<String, Integer>`; `InventarioLocal` instancia `ArbolAVL<String, Existencia>` y `ArbolAVL<String, Integer>`. `MinHeap<T>` recibe un `Comparator<? super T>` en su constructor, pero no se dibuja ese tipo de biblioteca ni existe una clase `Criterio` del proyecto. `Dijkstra` implementa su búsqueda con arreglos y no usa `MinHeap`. `ServicioPedidos` mantiene sus pedidos pendientes mediante una cadena privada de `NodoPendiente`; no hay una clase reutilizable `ListaEnlazada` ni `Cola`.
 
 ## 4. Catálogo, inventario y pedidos
 
 ```mermaid
 classDiagram
     class CatalogoGlobal {
-        -ArbolAVL~String,Producto~ productos
-        -ArbolAVL~String,Integer~ existenciasConocidas
+        -ArbolAVL productos
+        -ArbolAVL existenciasConocidas
         -OyenteCambiosCatalogo oyenteCambios
         +registrarProducto(Producto producto) void
         +actualizarStock(String codigoSede, String codigoProducto, int cantidadNueva) void
@@ -286,8 +286,8 @@ classDiagram
     }
     class InventarioLocal {
         -CatalogoGlobal catalogo
-        -ArbolAVL~String,Existencia~ existencias
-        -ArbolAVL~String,Integer~ reservas
+        -ArbolAVL existencias
+        -ArbolAVL reservas
         -OyenteCambiosInventario oyenteCambios
         +reservar(String idPedido, String codigoProducto, int cantidad) RespuestaReserva
         +confirmar(String idPedido, String codigoProducto) int
@@ -454,10 +454,10 @@ classDiagram
     class AlmacenArchivos {
         -Path carpeta
         +getCarpeta() Path
-        +cargar(String nombre, Class~T~ tipo, T vacio, Predicate~T~ validador) ResultadoCarga~T~
+        +cargar(String nombre, Class tipo, T vacio, Predicate validador) ResultadoCarga
         +guardar(String nombre, Object valor) void
     }
-    class ResultadoCarga~T~ {
+    class ResultadoCarga {
         -T valor
         -boolean existia
         -boolean valido
@@ -526,20 +526,20 @@ classDiagram
     class CatalogoGlobal
     class InventarioLocal
     class ServicioPedidos
-    class "PersistenciaSede.ArchivoCatalogo" as ArchivoCatalogo
-    class "PersistenciaSede.ArchivoInventario" as ArchivoInventario
-    class "PersistenciaSede.ArchivoPedidos" as ArchivoPedidos
-    class "PersistenciaSede.ArchivoLiberaciones" as ArchivoLiberaciones
-    class "PersistenciaSede.RegistroProducto" as RegistroProductoInterno
-    class "PersistenciaSede.RegistroStock" as RegistroStockInterno
-    class "PersistenciaSede.RegistroExistencia" as RegistroExistenciaInterno
-    class "PersistenciaSede.RegistroReserva" as RegistroReservaInterno
-    class "PersistenciaSede.RegistroPedido" as RegistroPedidoInterno
-    class "PersistenciaSede.RegistroDetallePedido" as RegistroDetallePedidoInterno
-    class "PersistenciaSede.RegistroLiberacion" as RegistroLiberacionInterno
-    class "RepositorioVentasArchivo.ArchivoVentas" as ArchivoVentas
-    class "RepositorioVentasArchivo.RegistroVenta" as RegistroVentaInterno
-    class "RepositorioVentasArchivo.RegistroDetalleVenta" as RegistroDetalleVentaInterno
+    class ArchivoCatalogo
+    class ArchivoInventario
+    class ArchivoPedidos
+    class ArchivoLiberaciones
+    class RegistroProductoInterno
+    class RegistroStockInterno
+    class RegistroExistenciaInterno
+    class RegistroReservaInterno
+    class RegistroPedidoInterno
+    class RegistroDetallePedidoInterno
+    class RegistroLiberacionInterno
+    class ArchivoVentas
+    class RegistroVentaInterno
+    class RegistroDetalleVentaInterno
     class RegistroProducto {
         +String codigo
         +String nombre
@@ -654,7 +654,9 @@ classDiagram
     RegistroDetalleVenta ..> DetalleVenta : convierte
 ```
 
-Los nombres entre comillas son DTOs privados anidados que sí usa la persistencia activa. Las clases públicas `persistencia.RegistroProducto`, `RegistroExistencia`, `RegistroReserva`, `RegistroPedido`, `RegistroDetallePedido`, `RegistroStockConocido`, `RegistroVenta` y `RegistroDetalleVenta` también existen y ofrecen conversiones `desdeModelo`/`haciaModelo`, pero la persistencia actual define copias privadas anidadas en `PersistenciaSede` y `RepositorioVentasArchivo`; no se conectan a esas clases públicas. La carga y recuperación son métodos de `PersistenciaSede`, `Sede` y `ServicioPedidos`; no hay una clase `RecuperacionSede`.
+`ArchivoCatalogo`, `ArchivoInventario`, `ArchivoPedidos`, `ArchivoLiberaciones` y los registros con sufijo `Interno` representan DTOs privados anidados que usa la persistencia activa; los nombres calificados reales son `PersistenciaSede.ArchivoCatalogo`, `PersistenciaSede.RegistroProducto`, etc. Se usan nombres simples en el bloque Mermaid para compatibilidad con parsers que no admiten alias entre comillas. Las clases públicas `persistencia.RegistroProducto`, `RegistroExistencia`, `RegistroReserva`, `RegistroPedido`, `RegistroDetallePedido`, `RegistroStockConocido`, `RegistroVenta` y `RegistroDetalleVenta` también existen y ofrecen conversiones `desdeModelo`/`haciaModelo`, pero la persistencia actual define copias privadas anidadas en `PersistenciaSede` y `RepositorioVentasArchivo`; no se conectan a esas clases públicas. La carga y recuperación son métodos de `PersistenciaSede`, `Sede` y `ServicioPedidos`; no hay una clase `RecuperacionSede`.
+
+Las firmas genéricas reales que se abrevian en el diagrama son `AlmacenArchivos.cargar<T>(String, Class<T>, T, Predicate<T>): ResultadoCarga<T>` y `ResultadoCarga<T>`. La sintaxis de parámetros genéricos se deja fuera del bloque Mermaid para evitar errores de análisis en IntelliJ.
 
 ## 6. Contratos entre módulos
 
@@ -872,9 +874,9 @@ classDiagram
     }
     class Ordenamiento {
         <<utility>>
-        +ordenar(T[] datos, Comparador~T~ comparador)$ T[]
+        +ordenar(T[] datos, Comparador comparador)$ T[]
     }
-    class Comparador~T~ {
+    class Comparador {
         <<interface>>
         +comparar(T a, T b) int
     }
