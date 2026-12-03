@@ -1,8 +1,8 @@
-# Diagramas de clases (Persona 3)
+# Diagramas de clases (Sofía)
 
 Parte del [DI3 — Diseño de la solución](DI3-diseno-solucion.md).
 
-Paquetes: `grafo`, `rutas`, `modelo` (ventas), `entregas`, `estadisticas`, `mensajeria`, `config` y `app`, todos dentro de `cr.ac.tec.convitec`. Se muestran los atributos y métodos públicos principales; se omiten getters triviales cuando no aportan. Las interfaces del paquete `servicios` aparecen como «interface». Las clases de otros paquetes aparecen sin miembros, solo para mostrar la relación.
+Paquetes: `grafo`, `rutas`, `modelo` (ventas), `entregas`, `estadisticas`, `mensajeria`, `config` y `app`, todos dentro de `cr.ac.tec.convitec`. El diagrama de todo el sistema, con el catálogo, el inventario, los pedidos, la persistencia, la web y el acceso, está en [UML-clases.md](UML-clases.md). Se muestran los atributos y métodos públicos principales; se omiten getters triviales cuando no aportan. Las interfaces del paquete `servicios` aparecen como «interface». Las clases de otros paquetes aparecen sin miembros, solo para mostrar la relación.
 
 Relaciones: `..|>` implementa, `*--` contiene (composición), `-->` tiene una referencia, `..>` usa o crea.
 
@@ -240,11 +240,20 @@ classDiagram
         +listar() Venta[]
         +buscarPorIdPedido(String idPedido) Venta
     }
+    class RepositorioVentasArchivo {
+        -PersistenciaSede persistencia
+        +RepositorioVentasArchivo(PersistenciaSede persistencia)
+        +guardar(Venta venta) void
+        +listar() Venta[]
+        +buscarPorIdPedido(String idPedido) Venta
+    }
     class RepositorioVentasMemoria {
         -Venta[] ventas
         -int cantidad
         +getCantidad() int
     }
+    class ServicioPedidos
+    class PersistenciaSede
     class ParadaEntrega
     class RecorridoEntrega
 
@@ -254,12 +263,15 @@ classDiagram
     ServicioEntregas ..> ParadaEntrega : recibe
     ServicioEntregas ..> RecorridoEntrega : recibe
     ServicioEntregas ..> Venta : crea
+    RepositorioVentasArchivo ..|> IRepositorioVentas
     RepositorioVentasMemoria ..|> IRepositorioVentas
+    ServicioPedidos ..|> IGestorPedidos
+    RepositorioVentasArchivo --> PersistenciaSede
     IGestorPedidos ..> DetalleVenta
     IRepositorioVentas ..> Venta
 ```
 
-`IGestorPedidos` e `IRepositorioVentas` (paquete `servicios`) los implementa la Persona 2. Por ahora, `RepositorioVentasMemoria` sirve para las pruebas y la demostración.
+`IGestorPedidos` lo implementa `pedidos.ServicioPedidos`, y `IRepositorioVentas` lo implementa `RepositorioVentasArchivo`, que guarda cada venta en `datos/COD/ventas.json` al registrarla. `RepositorioVentasMemoria` se conserva para las pruebas.
 
 ## estadisticas
 
@@ -477,17 +489,26 @@ classDiagram
         -IRepositorioVentas repositorioVentas
         -ServicioEstadisticas estadisticas
         -IMensajeria mensajeria
+        -ServicioInventario servicioInventario
+        -ServicioPedidos servicioPedidos
+        -PersistenciaSede persistencia
+        +conInventarioReal(ConfigSede config)$ Sede
         +conDemostracion(ConfigSede config)$ Sede
         +iniciar() void
         +cerrar() void
         +getServicioRutas() ServicioRutas
+        +getServicioInventario() ServicioInventario
+        +getServicioPedidos() ServicioPedidos
+        +getRepositorioVentas() IRepositorioVentas
         +getEstadisticas() ServicioEstadisticas
         +getMensajeria() IMensajeria
     }
     class ConsolaSede {
         +String AYUDA$
         -Sede sede
+        -Supplier~String~ generadorCodigoAcceso
         +ConsolaSede(Sede sede, BufferedReader entrada, PrintStream salida)
+        +setGeneradorCodigoAcceso(Supplier~String~ generador) void
         +ejecutar() void
         +procesarLinea(String linea) boolean
     }
@@ -514,12 +535,22 @@ classDiagram
     class IRepositorioVentas {
         <<interface>>
     }
-    class InventarioDemo
-    class CatalogoGlobalDemo
+    class InventarioLocal
+    class CatalogoGlobal
+    class RepositorioVentasArchivo
+    class ServicioInventario
+    class ServicioPedidos
+    class PersistenciaSede
+    class ServicioEntregas
+    class ServicioAcceso
+    class ServidorWeb
 
     Main ..> ArgumentosSede
-    Main ..> Sede : conDemostracion
+    Main ..> Sede : conInventarioReal
     Main ..> ConsolaSede
+    Main ..> ServicioEntregas : crea
+    Main ..> ServicioAcceso : crea
+    Main ..> ServidorWeb : crea e inicia
     ArgumentosSede ..> ConfigSede : carga
     ArgumentosSede ..> SedesConocidas : valida
     ConfigSede ..> ConfigException : lanza
@@ -530,11 +561,15 @@ classDiagram
     Sede --> ICatalogoGlobal
     Sede --> IRepositorioVentas
     Sede --> IMensajeria
+    Sede *-- ServicioInventario
+    Sede *-- ServicioPedidos
+    Sede *-- PersistenciaSede
     MensajeriaRabbit ..|> IMensajeria
-    InventarioDemo ..|> IInventarioLocal
-    CatalogoGlobalDemo ..|> ICatalogoGlobal
+    InventarioLocal ..|> IInventarioLocal
+    CatalogoGlobal ..|> ICatalogoGlobal
+    RepositorioVentasArchivo ..|> IRepositorioVentas
     ConsolaSede --> Sede
     ConsolaSede ..> ComandoConsola
 ```
 
-`InventarioDemo` y `CatalogoGlobalDemo` (paquete `demo`) son provisionales: la Persona 2 los reemplazará por sus implementaciones en `Sede.conDemostracion`.
+`Sede.conInventarioReal` es el arranque normal: recupera el catálogo, el inventario, los pedidos y las ventas desde los archivos de la sede y conecta la mensajería real. `Sede.conDemostracion`, con `InventarioDemo` y `CatalogoGlobalDemo` (paquete `demo`), se conserva solo para algunas pruebas. `Main` crea además el `ServicioEntregas`, el `ServicioAcceso` (cuentas de la página) y el `ServidorWeb`, y conecta el comando `codigo-acceso` de la consola.

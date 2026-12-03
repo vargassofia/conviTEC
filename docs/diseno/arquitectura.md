@@ -3,24 +3,26 @@
 Parte del [DI3 — Diseño de la solución](DI3-diseno-solucion.md).
 
 Convenciones de los diagramas:
-- **Línea punteada** o etiqueta **«pendiente»**: componente de la Persona 1 o de la Persona 2 que todavía no existe. Se dibuja con el nombre de la interfaz que debe implementar.
-- Fondo amarillo: clases de **demostración** (paquete `demo`), provisionales hasta que la Persona 2 las reemplace.
 - Los nombres de paquetes, clases, exchanges y colas son los del código (`src/main/java/cr/ac/tec/convitec`).
+- Las figuras con forma de cilindro son archivos; las de forma hexagonal, el broker RabbitMQ.
 
 ## a) Componentes de una sede
 
-Cada sede (LIB, ALA, SJO o LIM) es un proceso Java independiente con todos estos componentes. `app.Sede` los crea a partir de su `ConfigSede` y los conecta.
+Cada sede (LIB, ALA, SJO o LIM) es un proceso Java independiente con todos estos componentes. `app.Main` lee la configuración, arma la sede con `Sede.conInventarioReal` (que recupera el estado guardado en sus archivos) y abre la interfaz web y la consola.
 
 ```mermaid
 flowchart TB
-    classDef pendiente stroke-dasharray: 5 5,fill:#f4f4f4,color:#555
-    classDef demo fill:#fff4d6,stroke:#c9a227
-
-    empleado(["Empleado de la sede"])
+    empleado(["Dependiente de la sede"])
 
     subgraph presentacion["Presentación"]
-        web["Interfaz web y API REST<br/>servidor integrado"]
-        consola["app.ConsolaSede<br/>consola de prueba"]
+        pagina["Página web<br/>HTML, CSS y JavaScript"]
+        consola["app.ConsolaSede<br/>consola de la sede"]
+    end
+
+    subgraph webpkg["web y acceso"]
+        servidor["web.ServidorWeb<br/>FiltroSesion, ManejadorApi"]
+        controladores["Controladores<br/>Acceso, Inventario, Pedidos,<br/>Entregas, Estadísticas"]
+        acceso["acceso.ServicioAcceso<br/>cuentas y sesiones"]
     end
 
     subgraph arranque["app y config"]
@@ -31,18 +33,26 @@ flowchart TB
     end
 
     subgraph servicios["Servicios de la sede"]
+        spedidos["pedidos.ServicioPedidos<br/>implementa IGestorPedidos"]
+        sinv["catalogo.ServicioInventario"]
         srutas["rutas.ServicioRutas<br/>implementa IServicioRutas"]
         sentregas["entregas.ServicioEntregas"]
         sestad["estadisticas.ServicioEstadisticas<br/>implementa IServicioEstadisticas"]
-        spedidos["pedidos.ServicioPedidos"]
     end
 
-    subgraph dominio["Lógica"]
+    subgraph dominio["Lógica y estructuras"]
+        catalogo["catalogo<br/>CatalogoGlobal, InventarioLocal<br/>(árbol AVL)"]
         grafo["grafo<br/>Grafo, Dijkstra, CargadorGrafo"]
         rutas["rutas<br/>PlanificadorEntregas, SalidasDiarias"]
-        estad["estadisticas<br/>Ordenamiento, Comparador"]
-        modelo["modelo<br/>Venta, DetalleVenta"]
+        estad["estadisticas<br/>Ordenamiento (MergeSort)"]
+        modelo["modelo<br/>Producto, Existencia, Pedido, Venta"]
         rutasjson[("rutas.json")]
+    end
+
+    subgraph persist["persistencia"]
+        psede["PersistenciaSede<br/>AlmacenArchivos"]
+        repventas["entregas.RepositorioVentasArchivo"]
+        archivos[("datos/COD<br/>catalogo, inventario,<br/>pedidos, ventas, acceso")]
     end
 
     subgraph mensajeria["mensajeria"]
@@ -51,114 +61,97 @@ flowchart TB
         pend["RespuestasPendientes"]
     end
 
-    subgraph contratos["Contratos de la Persona 2 (paquete servicios)"]
-        iinv["IInventarioLocal"]
-        icat["ICatalogoGlobal"]
-        iges["IGestorPedidos"]
-        irep["IRepositorioVentas"]
-    end
-
-    subgraph impl["Implementaciones"]
-        invdemo["demo.InventarioDemo"]:::demo
-        catdemo["demo.CatalogoGlobalDemo"]:::demo
-        repmem["entregas.RepositorioVentasMemoria"]:::demo
-        invreal["Inventario en archivos<br/>«pendiente»"]:::pendiente
-        catreal["Catálogo global con AVL<br/>«pendiente»"]:::pendiente
-        gesreal["Gestor de pedidos con cola<br/>«pendiente»"]:::pendiente
-        repreal["Repositorio de ventas en archivos<br/>«pendiente»"]:::pendiente
-        archivos[("datos/COD<br/>archivos de la sede<br/>«pendiente»")]:::pendiente
-    end
-
     broker{{"Broker RabbitMQ"}}
 
-    empleado -.-> web
+    empleado --> pagina
     empleado --> consola
+    pagina -->|"HTTP + JSON"| servidor
+    servidor --> controladores
+    controladores --> acceso
+    acceso --> archivos
+
     main --> config
     config --> props
     main --> sede
+    main --> servidor
     main --> consola
     consola --> sede
-    web -.-> sede
 
-    sede --> srutas
-    sede --> sestad
-    sede --> mrabbit
-    sede -.->|"cuando exista IGestorPedidos"| sentregas
-    web -.-> spedidos
+    controladores --> spedidos
+    controladores --> sinv
+    controladores --> srutas
+    controladores --> sentregas
+    controladores --> sestad
 
+    spedidos --> catalogo
+    spedidos --> mrabbit
+    spedidos --> srutas
+    sinv --> catalogo
+    sinv --> mrabbit
     srutas --> rutas
     rutas --> grafo
     grafo --> rutasjson
+    sentregas --> spedidos
+    sentregas --> repventas
     sestad --> estad
-    sestad --> irep
-    sentregas --> iges
-    sentregas --> irep
-    sentregas --> modelo
+    sestad --> repventas
+    catalogo --> modelo
     estad --> modelo
 
-    spedidos -.-> iinv
-    spedidos -.-> mrabbit
-    spedidos -.-> srutas
+    catalogo -.->|"avisa cambios (oyentes)"| psede
+    spedidos -.->|"avisa cambios (oyentes)"| psede
+    psede --> archivos
+    repventas --> archivos
 
     mrabbit --> proc
     mrabbit --> pend
-    proc --> iinv
-    proc --> icat
+    proc --> catalogo
     mrabbit <-->|"AMQP 5672"| broker
-
-    iinv --> invdemo
-    icat --> catdemo
-    irep --> repmem
-    iinv -.-> invreal
-    icat -.-> catreal
-    iges -.-> gesreal
-    irep -.-> repreal
-    invreal -.-> archivos
-    catreal -.-> archivos
-    gesreal -.-> archivos
-    repreal -.-> archivos
 ```
 
 Notas:
-- `ServicioEntregas` ya está implementado y probado, pero `Sede` todavía no lo crea porque necesita un `IGestorPedidos`, que es de la Persona 2.
-- Hoy la sede arranca con las clases de `demo`. La Persona 2 cambia las 3 líneas marcadas en `Sede.conDemostracion` por sus clases reales.
+- `Sede.conInventarioReal` carga el catálogo, el inventario, los pedidos y las ventas desde `datos/COD` **antes** de conectar la mensajería, y repara los pedidos que quedaron a medias. Si los archivos no existen, usa el stock inicial del proyecto.
+- Cada cambio en el inventario, el catálogo o los pedidos se guarda en cuanto ocurre (oyentes de cambios), y cada venta se guarda al registrarse.
+- `app.Main` crea el `ServicioEntregas`, el `ServicioAcceso` y el `ServidorWeb` con los servicios de la sede.
 
 ## b) Despliegue en 2 computadoras
 
 ### Computadoras y procesos
 
+Ejemplo probado: el broker y las sedes SJO y LIB en la computadora 1 (Windows); ALA y LIM en la computadora 2.
+
 ```mermaid
 flowchart LR
-    subgraph mac["Computadora 1: Mac (broker)"]
+    subgraph pc1["Computadora 1: Windows (broker)"]
         direction TB
         rabbit{{"RabbitMQ 4<br/>puerto 5672"}}
+        sjo["Sede SJO<br/>java -jar convitec-sede.jar SJO<br/>HTTP 8083"]
         lib["Sede LIB<br/>java -jar convitec-sede.jar LIB<br/>HTTP 8081"]
-        ala["Sede ALA<br/>java -jar convitec-sede.jar ALA<br/>HTTP 8082"]
+        dsjo[("datos/SJO")]
         dlib[("datos/LIB")]
-        dala[("datos/ALA")]
+        sjo --- dsjo
         lib --- dlib
-        ala --- dala
     end
 
-    subgraph win["Computadora 2: Windows"]
+    subgraph pc2["Computadora 2"]
         direction TB
-        sjo["Sede SJO<br/>--config sede-SJO.properties<br/>HTTP 8083"]
+        ala["Sede ALA<br/>--config sede-ALA.properties<br/>HTTP 8082"]
         lim["Sede LIM<br/>--config sede-LIM.properties<br/>HTTP 8084"]
-        dsjo[("datos/SJO")]
+        dala[("datos/ALA")]
         dlim[("datos/LIM")]
-        sjo --- dsjo
+        ala --- dala
         lim --- dlim
     end
 
+    sjo <-->|"AMQP localhost:5672<br/>usuario guest"| rabbit
     lib <-->|"AMQP localhost:5672<br/>usuario guest"| rabbit
-    ala <-->|"AMQP localhost:5672<br/>usuario guest"| rabbit
-    sjo <-->|"AMQP IP-de-la-Mac:5672<br/>usuario convitec"| rabbit
-    lim <-->|"AMQP IP-de-la-Mac:5672<br/>usuario convitec"| rabbit
+    ala <-->|"AMQP IP-de-la-computadora-1:5672<br/>usuario convitec"| rabbit
+    lim <-->|"AMQP IP-de-la-computadora-1:5672<br/>usuario convitec"| rabbit
 ```
 
 - Cada sede usa solo sus archivos (`config.getCarpetaDatos()`), y no lee los de las otras.
-- Las sedes de Windows usan un `.properties` externo (`--config`) con `rabbit.host` = IP de la Mac. La clave se toma de `CONVITEC_RABBIT_CLAVE`.
-- Requisitos de red en la Mac: comentar `NODE_IP_ADDRESS=127.0.0.1` en `rabbitmq-env.conf`, crear un usuario distinto de `guest` y abrir el puerto 5672. El paso a paso está en el [README](../../README.md).
+- Las sedes de la computadora 2 usan un `.properties` externo (`--config`) con `rabbit.host` = IP de la computadora 1 y el usuario `convitec`. La clave puede ir en el archivo o en la variable de entorno `CONVITEC_RABBIT_CLAVE`.
+- En la computadora 1 se crea el usuario `convitec` (el usuario `guest` solo funciona desde la misma computadora) y se abre el puerto 5672 en el firewall. Si el broker está en una Mac, además hay que comentar `NODE_IP_ADDRESS=127.0.0.1` en `rabbitmq-env.conf`. El paso a paso está en el [README](../../README.md#despliegue-en-2-computadoras).
 
 ### Topología de RabbitMQ
 
@@ -188,7 +181,7 @@ flowchart LR
 
     pub -->|"SOLICITAR_RESERVA<br/>CONFIRMAR_RESERVA<br/>LIBERAR_RESERVA"| directo
     pub -->|"ACTUALIZACION_STOCK"| stock
-    pub -->|"RESPUESTA_RESERVA<br/>exchange por defecto, routing key = replyTo"| resp
+    pub -->|"RESPUESTA_RESERVA<br/>RESPUESTA_LIBERACION<br/>exchange por defecto, routing key = replyTo"| resp
 
     directo -->|"routing key LIB"| qsLIB
     directo -->|"routing key ALA"| qsALA
@@ -214,6 +207,7 @@ flowchart LR
 - Las colas `convitec.sede.COD` y `convitec.stock.COD` son **durables** (no exclusivas, sin autoDelete). Si una sede está apagada, sus mensajes la esperan.
 - La cola de respuestas la crea el servidor (`queueDeclare()`). Es **exclusiva** y se borra sola cuando la sede se desconecta. Cada sede tiene la suya; en el diagrama solo se muestra la de ALA.
 - La sede que publica en `convitec.stock` también recibe su propia copia en `convitec.stock.COD`, y `ProcesadorMensajes` la ignora.
+- Cada sede debe correr **una sola vez**: si dos programas leen la misma cola, RabbitMQ les reparte los mensajes de forma alterna y cada uno recibe solo una parte.
 
 ## c) Paquetes y dependencias
 
@@ -224,8 +218,14 @@ flowchart TB
     classDef ciclo stroke:#c0392b,stroke-width:2px
 
     app["app"]
+    web["web"]
+    acceso["acceso"]
     demo["demo"]
+    pedidos["pedidos"]
     entregas["entregas"]
+    persistencia["persistencia"]
+    catalogo["catalogo"]:::ciclo
+    estructuras["estructuras"]:::ciclo
     estadisticas["estadisticas"]:::ciclo
     rutas["rutas"]:::ciclo
     mensajeria["mensajeria"]:::ciclo
@@ -234,42 +234,64 @@ flowchart TB
     modelo["modelo"]
     config["config"]
 
-    app --> config
-    app --> demo
+    app --> web
+    app --> pedidos
     app --> entregas
-    app --> estadisticas
-    app --> grafo
-    app --> mensajeria
-    app --> rutas
-    app --> servicios
+    app --> persistencia
+    app --> catalogo
+    app --> acceso
+    app --> demo
+    app --> config
 
-    demo --> mensajeria
-    demo --> servicios
-    entregas --> modelo
+    web --> acceso
+    web --> pedidos
+    web --> entregas
+    web --> catalogo
+    web --> estadisticas
+    web --> rutas
+
+    acceso --> estructuras
+    acceso --> persistencia
+    pedidos --> catalogo
+    pedidos --> mensajeria
+    pedidos --> rutas
+    pedidos --> modelo
+    entregas --> persistencia
     entregas --> rutas
-    entregas --> servicios
+    entregas --> modelo
+    persistencia --> catalogo
+    persistencia --> modelo
+    catalogo --> mensajeria
+    catalogo --> modelo
+    demo --> mensajeria
     estadisticas --> modelo
     mensajeria --> config
     rutas --> grafo
     servicios --> grafo
     servicios --> modelo
 
+    catalogo <-->|"ciclo"| estructuras
     servicios <-->|"ciclo"| rutas
     servicios <-->|"ciclo"| estadisticas
     servicios <-->|"ciclo"| mensajeria
 ```
 
+Para no recargar el diagrama, se omiten algunas flechas de `app` y `web` hacia paquetes que ya alcanzan por otro camino (`grafo`, `modelo`, `servicios`, `mensajeria`, `config`, `estadisticas` y `rutas`), y las de `catalogo`, `pedidos`, `entregas`, `estadisticas`, `rutas`, `mensajeria` y `demo` hacia `servicios`, cuyas interfaces implementan o usan.
+
 Qué muestra:
-- `grafo`, `modelo` y `config` no dependen de nadie: son la base.
-- `app` es el único paquete que conoce a todos, porque es el que arma la sede.
+- `grafo`, `modelo` y `config` no dependen de ningún otro paquete: son la base.
+- `app` es el paquete que conoce a todos, porque es el que arma la sede. `web` usa los servicios de la sede, pero nunca accede a los archivos directamente.
 - Los módulos de cada integrante se conectan por las interfaces de `servicios`. Por ejemplo, `entregas` solo conoce `IGestorPedidos` e `IRepositorioVentas`, y `mensajeria` solo conoce `IInventarioLocal` e `ICatalogoGlobal`.
 
-**Ciclos que existen hoy (en rojo).** Hay 3 ciclos de dos paquetes: `servicios` ↔ `rutas`, `servicios` ↔ `estadisticas` y `servicios` ↔ `mensajeria`. Aparecen porque las interfaces de `servicios` devuelven clases de resultado que viven en los paquetes que las implementan:
+**Ciclos que existen hoy (en rojo).** Hay 4 ciclos de dos paquetes:
 
-| Interfaz en `servicios` | Usa clases de |
+| Ciclo | Causa |
 |---|---|
-| `IServicioRutas` | `grafo.ResultadoRuta`, `rutas.SolicitudEntrega`, `rutas.ParadaEntrega`, `rutas.RecorridoEntrega` |
-| `IServicioEstadisticas` | `estadisticas.ProductoEstrella`, `estadisticas.ResumenProducto` |
-| `IMensajeria`, `IInventarioLocal` | `mensajeria.RespuestaReserva` |
+| `servicios` ↔ `rutas` | `IServicioRutas` usa `rutas.SolicitudEntrega`, `rutas.ParadaEntrega` y `rutas.RecorridoEntrega` |
+| `servicios` ↔ `estadisticas` | `IServicioEstadisticas` usa `estadisticas.ProductoEstrella` y `estadisticas.ResumenProducto` |
+| `servicios` ↔ `mensajeria` | `IMensajeria` e `IInventarioLocal` usan `mensajeria.RespuestaReserva` |
+| `catalogo` ↔ `estructuras` | `estructuras.ArbolAVL` hereda de `catalogo.AVLTree`, y a la vez `CatalogoGlobal` e `InventarioLocal` usan `ArbolAVL` |
 
-Estos ciclos no impiden compilar ni probar el proyecto, pero hacen que los paquetes no se puedan separar. **Mejora propuesta** (no aplicada): mover esas clases de resultado, que son inmutables y no tienen lógica, a `modelo`. Así `servicios` dependería solo de `modelo` y el grafo de paquetes quedaría sin ciclos.
+Estos ciclos no impiden compilar ni probar el proyecto, pero hacen que esos paquetes no se puedan separar. **Mejoras propuestas** (no aplicadas):
+- mover las clases de resultado, que son inmutables y no tienen lógica, a `modelo`, para que `servicios` dependa solo de `modelo` y `grafo`;
+- mover la implementación del árbol AVL a `estructuras`, para que `catalogo` dependa de `estructuras` y no al revés.

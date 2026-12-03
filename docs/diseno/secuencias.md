@@ -3,9 +3,10 @@
 Parte del [DI3 — Diseño de la solución](DI3-diseno-solucion.md).
 
 Convenciones:
-- Las clases reales son `InventarioLocal`, `CatalogoGlobal`, `ServicioPedidos` y `PersistenciaSede`. Las clases de `demo` se conservan únicamente para compatibilidad y pruebas.
-- Los métodos, tipos de mensaje, exchanges y colas son los reales del código.
-- Los productos y cantidades pueden cargarse desde persistencia; B01 "Bebida" solo tiene stock inicial en LIM.
+- Los participantes, métodos, tipos de mensaje, exchanges y colas son los reales del código.
+- Los productos y cantidades son los del stock inicial de cada sede (`Sede.conInventarioReal`). Por ejemplo, B01 "Bebida" solo existe en LIM y S01 "Sándwich" solo en SJO (6 unidades).
+- Los identificadores de pedido se abrevian: en el sistema, `P7` sería `ALA-0007` (código de la sede y consecutivo).
+- `ServicioPedidos` elige la sede que aporta cada producto según el **stock conocido** de su `CatalogoGlobal` (la que tiene más unidades), que se mantiene al día con los mensajes `ACTUALIZACION_STOCK`.
 - Ruta de los mensajes: `MensajeriaRabbit` publica en `convitec.directo` con routing key = código de la sede destino, y el mensaje llega a la cola `convitec.sede.COD`. Las respuestas van a la cola exclusiva indicada en `replyTo`, y las actualizaciones de stock a `convitec.stock` (fanout).
 
 ## a) Pedido exitoso con productos de 2 sedes
@@ -16,26 +17,28 @@ El empleado de **ALA** registra el pedido **P7**: 1 C01 (Café, hay en ALA) y 2 
 sequenceDiagram
     autonumber
     actor Emp as Empleado ALA
-    participant UI as Interfaz web «pendiente»
-    participant SP as Servicio de pedidos ALA «pendiente»
-    participant InvA as IInventarioLocal ALA «pendiente»
+    participant UI as Página y ControladorPedidos ALA
+    participant SP as ServicioPedidos ALA
+    participant InvA as InventarioLocal ALA
     participant MA as MensajeriaRabbit ALA
     participant RP as RespuestasPendientes ALA
     participant MQ as RabbitMQ
     participant ML as MensajeriaRabbit LIM
     participant PL as ProcesadorMensajes LIM
-    participant InvL as IInventarioLocal LIM «pendiente»
+    participant InvL as InventarioLocal LIM
     participant SR as ServicioRutas ALA
     participant Cat as ICatalogoGlobal de LIB, ALA y SJO
 
     Emp->>UI: Registrar P7: 1 C01 y 2 B01, destino Heredia
-    UI->>SP: registrar pedido P7
+    UI->>SP: registrarPedido(Heredia, líneas)
+    Note over SP: guarda P7 como EN_PROCESO (se persiste)
 
     Note over SP,InvA: 1. Reserva local
     SP->>InvA: reservar(P7, C01, 1)
     InvA-->>SP: RespuestaReserva.ok
 
     Note over SP,InvL: 2. Reserva en otra sede
+    Note over SP: el CatalogoGlobal indica que LIM tiene B01. Antes de pedir, anota la liberación pendiente (por si la sede se cierra a mitad)
     SP->>MA: solicitarReserva(LIM, P7, B01, 2)
     MA->>RP: registrar(correlationId)
     MA->>MQ: SOLICITAR_RESERVA a convitec.directo, key LIM, replyTo, expiration 5000
@@ -73,7 +76,8 @@ sequenceDiagram
     MQ->>Cat: copia en convitec.stock.LIB, .ALA y .SJO
     Note over Cat: ProcesadorMensajes de cada sede llama actualizarStock(LIM, B01, 3)
     Note over MQ,ML: LIM también recibe su copia en convitec.stock.LIM y la ignora
-    SP-->>UI: pedido P7 aceptado
+    Note over SP: P7 pasa a CONFIRMADO, se agrega a pendientes de entrega y se borra la liberación pendiente
+    SP-->>UI: ResultadoPedido aceptado
     UI-->>Emp: Pedido aceptado
 ```
 
@@ -85,8 +89,8 @@ El empleado de **ALA** registra **P8**: 1 C01 (ALA), 2 B01 (LIM) y 10 S01 (Sánd
 sequenceDiagram
     autonumber
     actor Emp as Empleado ALA
-    participant SP as Servicio de pedidos ALA «pendiente»
-    participant InvA as IInventarioLocal ALA «pendiente»
+    participant SP as ServicioPedidos ALA
+    participant InvA as InventarioLocal ALA
     participant MA as MensajeriaRabbit ALA
     participant MQ as RabbitMQ
     participant LIM as Sede LIM
@@ -99,7 +103,7 @@ sequenceDiagram
     SP->>MA: solicitarReserva(LIM, P8, B01, 2)
     MA->>MQ: SOLICITAR_RESERVA, key LIM
     MQ->>LIM: convitec.sede.LIM
-    Note over LIM: ProcesadorMensajes → IInventarioLocal.reservar
+    Note over LIM: ProcesadorMensajes → InventarioLocal.reservar
     LIM-->>MQ: RESPUESTA_RESERVA exito=true
     MQ-->>MA: respuesta
     MA-->>SP: ok, sede LIM
@@ -117,7 +121,8 @@ sequenceDiagram
     SP->>MA: liberarReserva(LIM, P8, B01)
     MA->>MQ: LIBERAR_RESERVA, key LIM
     MQ->>LIM: convitec.sede.LIM
-    Note over LIM: IInventarioLocal.liberar devuelve las 2 unidades
+    Note over LIM: InventarioLocal.liberar devuelve las 2 unidades
+    Note over SP: P8 queda CANCELADO en el historial, con el motivo
     SP-->>Emp: P8 rechazado: San José: stock insuficiente de S01 (hay 6, se piden 10)
 ```
 
@@ -131,8 +136,8 @@ El empleado de **LIB** registra **P9**: 1 C01 (LIB) y 1 B01 (LIM), con destino *
 sequenceDiagram
     autonumber
     actor Emp as Empleado LIB
-    participant SP as Servicio de pedidos LIB «pendiente»
-    participant InvB as IInventarioLocal LIB «pendiente»
+    participant SP as ServicioPedidos LIB
+    participant InvB as InventarioLocal LIB
     participant MB as MensajeriaRabbit LIB
     participant MQ as RabbitMQ
     participant LIM as Sede LIM
@@ -174,7 +179,7 @@ El empleado de **ALA** pide 1 S01 a **SJO**, pero la sede SJO está apagada o mu
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SP as Servicio de pedidos ALA «pendiente»
+    participant SP as ServicioPedidos ALA
     participant MA as MensajeriaRabbit ALA
     participant RP as RespuestasPendientes ALA
     participant MQ as RabbitMQ
@@ -216,26 +221,29 @@ Por qué no hay inconsistencias:
 1. La `SOLICITAR_RESERVA` y la `LIBERAR_RESERVA` van a la **misma cola** (`convitec.sede.SJO`), por el mismo exchange y desde el mismo canal de publicación. RabbitMQ mantiene el orden FIFO, así que el LIBERAR siempre llega **después** de la solicitud.
 2. SJO consume su cola con **un solo consumidor** y `basicQos(1)`, y hace `basicAck` al terminar cada mensaje. Así procesa un mensaje a la vez, en orden.
 3. La solicitud lleva **expiration = timeout**: si SJO no la procesó a tiempo, RabbitMQ la descarta y una solicitud vieja no aparta unidades horas después.
-4. `IInventarioLocal.liberar` es **idempotente**: liberar una reserva que no existe no hace nada.
+4. `InventarioLocal.liberar` es **idempotente**: liberar una reserva que no existe no hace nada.
 5. Una respuesta tardía no confunde a nadie: `RespuestasPendientes.completar` devuelve false y la respuesta se ignora.
+6. Si la sede ALA se cierra a mitad del pedido, al reiniciar encuentra la liberación pendiente anotada, cancela el pedido `EN_PROCESO` y reenvía el `LIBERAR_RESERVA` hasta recibir el acuse (`RESPUESTA_LIBERACION`).
 
 Supuesto: hay **una sola instancia** por sede. Con dos consumidores sobre la misma cola, el orden de procesamiento no estaría garantizado.
 
 ## e) Salida de entregas paso a paso
 
-Sede **San José**, salida de las 11:00, con los pendientes P1 → Limón, P2 → Heredia, P3 → Cartago y P4 → Heredia. Cada vez que la interfaz pide la siguiente entrega (botón "Calcular siguiente punto de entrega"), se registra esa parada como venta.
+Sede **San José**, salida de las 11:00, con los pendientes P1 → Limón, P2 → Heredia, P3 → Cartago y P4 → Heredia. Cada vez que se presiona el botón **"Calcular siguiente punto de entrega"** en la página, `ControladorEntregas` pide la siguiente parada y la registra como venta.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant UI as Interfaz web «pendiente»
+    participant UI as ControladorEntregas SJO
     participant SR as ServicioRutas SJO
     participant PE as PlanificadorEntregas
     participant DJ as Dijkstra
     participant SE as ServicioEntregas
-    participant GP as IGestorPedidos «pendiente»
-    participant RV as IRepositorioVentas
+    participant GP as ServicioPedidos SJO (IGestorPedidos)
+    participant RV as RepositorioVentasArchivo (IRepositorioVentas)
 
+    UI->>GP: pendientes de la sede (construirSolicitudesEntrega)
+    GP-->>UI: [P1 Limón, P2 Heredia, P3 Cartago, P4 Heredia]
     UI->>SR: iniciarRecorrido([P1 Limón, P2 Heredia, P3 Cartago, P4 Heredia], 11:00)
     SR->>PE: iniciarRecorrido(pendientes, 11:00)
     PE->>DJ: calcular(grafo, San José)
@@ -295,3 +303,5 @@ Detalles:
 - El vehículo **no regresa** a la sede: el tiempo total (220) termina en la última entrega.
 - El `tiempoTraslado` de cada venta es el `getTiempoAcumulado()` de su parada: P2 y P4 = 20, P3 = 85, P1 = 220.
 - El modo completo (`planificarRecorridoCompleto` y `ServicioEntregas.registrarRecorrido`) hace lo mismo en un ciclo, reutilizando estos métodos.
+- Cada venta se guarda en `datos/SJO/ventas.json` al registrarse, y el cambio de estado de los pedidos a `ENTREGADO` se guarda en `pedidos.json`.
+- La **vista previa** de la página usa un planificador aparte: muestra el recorrido completo sin registrar ventas ni interrumpir la salida en curso.
