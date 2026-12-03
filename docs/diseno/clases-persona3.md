@@ -1,4 +1,4 @@
-# Diagramas de clases (Persona 3)
+# Diagramas de clases (Sofía)
 
 Parte del [DI3 — Diseño de la solución](DI3-diseno-solucion.md).
 

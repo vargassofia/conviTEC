@@ -12,7 +12,7 @@ Este documento explica el diseño y las decisiones que lo justifican. Los requer
 | [UML-clases.md](UML-clases.md) | Diagrama UML de clases de todo el sistema |
 | [DI2-DI4-alternativas.md](DI2-DI4-alternativas.md) | Alternativas para la estructura del catálogo (árbol AVL frente a árbol B) y su comparación |
 
-**Estado.** Todo el sistema está implementado y probado, con 327 pruebas JUnit sin fallas: el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque (Persona 3); el catálogo, el inventario, los pedidos y la persistencia (Persona 2); y la interfaz web, la API REST y el control de acceso (Persona 1). La validación de cada requerimiento está en el [DI4](DI4-validacion.md).
+**Estado.** Todo el sistema está implementado y probado, con 327 pruebas JUnit sin fallas: el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque (Sofía); el catálogo, el inventario, los pedidos y la persistencia (María); y la interfaz web, la API REST y el control de acceso (Mariel). La validación de cada requerimiento está en el [DI4](DI4-validacion.md).
 
 ## Organización
 
@@ -106,7 +106,7 @@ Un pedido con productos de otras sedes sigue un protocolo en dos fases:
 2. Si **todas** las reservas salieron bien y `existeRuta` da true, se **confirman** todas (`confirmarReserva`). La sede descuenta definitivamente y difunde su stock nuevo (`ACTUALIZACION_STOCK`) para que cada sede actualice su `ICatalogoGlobal`.
 3. Si **algo** falla (falta de stock, sede sin respuesta o destino inalcanzable), se **liberan** todas las reservas hechas (`liberarReserva`) y se rechaza el pedido con el motivo.
 
-`IInventarioLocal.confirmar` y `liberar` deben ser **idempotentes**, para que un mensaje repetido o tardío no descuente ni devuelva dos veces. La orquestación del pedido es de la Persona 2 (servicio de pedidos), y la mensajería ofrece las operaciones.
+`IInventarioLocal.confirmar` y `liberar` deben ser **idempotentes**, para que un mensaje repetido o tardío no descuente ni devuelva dos veces. La orquestación del pedido es de María (servicio de pedidos), y la mensajería ofrece las operaciones.
 
 ### 10. Timeouts y expiration
 **Requerimiento:** RF-09 y RNF-15 (manejo de errores de comunicación: sede caída o sin respuesta).
@@ -137,10 +137,10 @@ Para desplegar en otra computadora se usa `--config` con un archivo externo, y s
 **Requerimiento:** RNF-01 (programación orientada a objetos) y RNF-02 (separación entre interfaz, lógica, estructuras y persistencia).
 
 Los módulos se conectan solo por interfaces:
-- **Contratos que implementa la Persona 2:** `IInventarioLocal`, `ICatalogoGlobal`, `IGestorPedidos` e `IRepositorioVentas`.
-- **Servicios para la Persona 1:** `IMensajeria`, `IServicioRutas` e `IServicioEstadisticas`.
+- **Contratos que implementa María:** `IInventarioLocal`, `ICatalogoGlobal`, `IGestorPedidos` e `IRepositorioVentas`.
+- **Servicios para Mariel:** `IMensajeria`, `IServicioRutas` e `IServicioEstadisticas`.
 
-Así cada integrante pudo avanzar sin esperar a las otras: mientras el código de la Persona 2 no existía, se usaron implementaciones de demostración (paquete `demo`) y objetos falsos en las pruebas. Hoy todo se conecta en un solo punto, `Sede.conInventarioReal`, que recupera el catálogo, el inventario, los pedidos y las ventas desde los archivos de la sede antes de conectar la mensajería, y `SedeArranqueTest` verifica que la sede arranque y se restaure correctamente. Las clases de `demo` se conservan solo para algunas pruebas. Quedan cuatro ciclos entre paquetes (tres entre `servicios` y los paquetes que lo implementan, y uno entre `catalogo` y `estructuras`); en [arquitectura.md](arquitectura.md#c-paquetes-y-dependencias) se explica su causa y cómo resolverlos.
+Así cada integrante pudo avanzar sin esperar a las otras: mientras el código de María no existía, se usaron implementaciones de demostración (paquete `demo`) y objetos falsos en las pruebas. Hoy todo se conecta en un solo punto, `Sede.conInventarioReal`, que recupera el catálogo, el inventario, los pedidos y las ventas desde los archivos de la sede antes de conectar la mensajería, y `SedeArranqueTest` verifica que la sede arranque y se restaure correctamente. Las clases de `demo` se conservan solo para algunas pruebas. Quedan cuatro ciclos entre paquetes (tres entre `servicios` y los paquetes que lo implementan, y uno entre `catalogo` y `estructuras`); en [arquitectura.md](arquitectura.md#c-paquetes-y-dependencias) se explica su causa y cómo resolverlos.
 
 ### 14. Sin colecciones de Java
 **Requerimiento:** RNF-03 (sin colecciones de Java) y RNF-06 (sin ordenamientos de librería).
@@ -159,7 +159,7 @@ El código no importa ninguna colección de `java.util` (`List`, `Map`, `Set`, `
 - `ScheduledExecutorService`, que reintenta cada 5 segundos las liberaciones pendientes en un hilo aparte;
 - en `MinHeap`, `Arrays.copyOf` para agrandar su arreglo, y `Comparator`, `Objects` y `NoSuchElementException`.
 
-## Interfaz web, API REST y acceso (Persona 1)
+## Interfaz web, API REST y acceso (Mariel)
 
 Cada sede sirve su propia página web desde el mismo programa Java, en su puerto (LIB 8081, ALA 8082, SJO 8083, LIM 8084). La página no guarda datos: todo lo pide a la API REST de su sede, y la API usa los servicios reales de esa sede (inventario, pedidos, rutas, entregas y estadísticas). Así se mantiene la separación en capas: interfaz (página) → API (paquete `web`) →lógica de negocio (servicios) → estructuras y persistencia.
 
