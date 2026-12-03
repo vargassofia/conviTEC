@@ -1,6 +1,6 @@
 # UML de clases de ConviTEC
 
-Estos diagramas reflejan las clases de `src/main/java` del repositorio actual y priorizan el flujo de producción de una sede (`Main` crea `Sede.conInventarioReal`). No se dibujan dependencias UML hacia `java.util` ni bibliotecas externas; se conservan tipos del JDK cuando aparecen en firmas relevantes. El paquete `demo` y la capa web/API se excluyen del dibujo por el alcance solicitado; las diferencias con el código se registran al final.
+Estos diagramas reflejan las clases de `src/main/java` del repositorio actual y priorizan el flujo de producción de una sede (`Main` crea `Sede.conInventarioReal`). No se dibujan dependencias UML hacia `java.util` ni bibliotecas externas; se conservan tipos del JDK cuando aparecen en firmas relevantes. El paquete `demo` se excluye del dibujo porque solo se usa en pruebas. La interfaz web, la API REST y el control de acceso están en la sección 9.
 
 ## 1. Vista general
 
@@ -9,6 +9,8 @@ classDiagram
     class Main
     class Sede
     class ConfigSede
+    class ServidorWeb
+    class ServicioAcceso
     class CatalogoGlobal
     class InventarioLocal
     class ServicioInventario
@@ -108,6 +110,14 @@ classDiagram
     PersistenciaSede --> AlmacenArchivos
     ServicioEstadisticas ..> Ordenamiento
     MensajeriaRabbit *-- RespuestasPendientes
+    Main ..> ServidorWeb : crea e inicia
+    Main ..> ServicioAcceso : crea
+    ServidorWeb ..> ServicioPedidos : usa
+    ServidorWeb ..> ServicioInventario : usa
+    ServidorWeb ..> ServicioRutas : usa
+    ServidorWeb ..> ServicioEntregas : usa
+    ServidorWeb ..> ServicioEstadisticas : usa
+    ServidorWeb ..> ServicioAcceso : usa
 ```
 
 La asociación de una sede con `PersistenciaSede` apunta a su carpeta configurada; no implica acceso a los archivos de otra sede. El catálogo replica por mensajería las últimas existencias conocidas, no lee los almacenes de otras sedes.
@@ -654,7 +664,7 @@ classDiagram
     RegistroDetalleVenta ..> DetalleVenta : convierte
 ```
 
-`ArchivoCatalogo`, `ArchivoInventario`, `ArchivoPedidos`, `ArchivoLiberaciones` y los registros con sufijo `Interno` representan DTOs privados anidados que usa la persistencia activa; los nombres calificados reales son `PersistenciaSede.ArchivoCatalogo`, `PersistenciaSede.RegistroProducto`, etc. Se usan nombres simples en el bloque Mermaid para compatibilidad con parsers que no admiten alias entre comillas. Las clases públicas `persistencia.RegistroProducto`, `RegistroExistencia`, `RegistroReserva`, `RegistroPedido`, `RegistroDetallePedido`, `RegistroStockConocido`, `RegistroVenta` y `RegistroDetalleVenta` también existen y ofrecen conversiones `desdeModelo`/`haciaModelo`, pero la persistencia actual define copias privadas anidadas en `PersistenciaSede` y `RepositorioVentasArchivo`; no se conectan a esas clases públicas. La carga y recuperación son métodos de `PersistenciaSede`, `Sede` y `ServicioPedidos`; no hay una clase `RecuperacionSede`.
+`ArchivoCatalogo`, `ArchivoInventario`, `ArchivoPedidos`, `ArchivoLiberaciones` y los registros con sufijo `Interno` representan DTOs privados anidados que usa la persistencia activa; los nombres calificados reales son `PersistenciaSede.ArchivoCatalogo`, `PersistenciaSede.RegistroProducto`, etc. Se usan nombres simples en el bloque Mermaid para compatibilidad con parsers que no admiten alias entre comillas. Las clases públicas `persistencia.RegistroProducto`, `RegistroExistencia`, `RegistroReserva`, `RegistroPedido`, `RegistroDetallePedido`, `RegistroStockConocido`, `RegistroVenta` y `RegistroDetalleVenta` también existen y ofrecen conversiones `desdeModelo`/`haciaModelo`, pero la persistencia actual define copias privadas anidadas en `PersistenciaSede` y `RepositorioVentasArchivo`; no se conectan a esas clases públicas. La carga y la recuperación del estado las hacen `PersistenciaSede`, `Sede.conInventarioReal` y `ServicioPedidos`.
 
 Las firmas genéricas reales que se abrevian en el diagrama son `AlmacenArchivos.cargar<T>(String, Class<T>, T, Predicate<T>): ResultadoCarga<T>` y `ResultadoCarga<T>`. La sintaxis de parámetros genéricos se deja fuera del bloque Mermaid para evitar errores de análisis en IntelliJ.
 
@@ -1113,7 +1123,246 @@ classDiagram
     ConsolaSede ..> ComandoConsola : interpreta entrada
 ```
 
-El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción, `Main` inicia la web/API además de `ConsolaSede`; la capa web se deja fuera del modelo por el alcance pedido, aunque sí existe en el código actual (ver inconsistencias).
+El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción, `Main` inicia la web/API además de `ConsolaSede`; sus clases están en la sección 9.
+
+## 9. Web y acceso
+
+Cada sede sirve su propia página y su API REST con el servidor HTTP del JDK (`com.sun.net.httpserver`). La página no guarda datos: todo lo pide a la API, que usa los servicios reales de la sede. Toda ruta de `/api/`, salvo las de iniciar sesión, pasa antes por `FiltroSesion`.
+
+```mermaid
+classDiagram
+    class ServidorWeb {
+        -ConfigSede config
+        -int puertoSolicitado
+        -MapaDTO mapa
+        -FiltroSesion conSesion
+        -FiltroSesion sinSesion
+        +ServidorWeb(ServiciosWeb servicios, ServicioAcceso acceso)
+        +iniciar() void
+        +detener() void
+        +estaIniciado() boolean
+        +getPuerto() int
+        +getUrl() String
+    }
+    class ServiciosWeb {
+        -ConfigSede config
+        -Grafo grafo
+        -ServicioRutas rutas
+        -FuentePendientes pendientes
+        -ServicioEntregas entregas
+        -ServicioInventario inventario
+        -ServicioPedidos pedidos
+        -IServicioEstadisticas estadisticas
+        +ServiciosWeb(ConfigSede config, Grafo grafo, ServicioRutas rutas, FuentePendientes pendientes, ServicioEntregas entregas, ServicioInventario inventario, ServicioPedidos pedidos, IServicioEstadisticas estadisticas)
+    }
+    class ManejadorApi {
+        <<abstract>>
+        -String ruta
+        -String[] metodos
+        #atender(HttpExchange intercambio)* Object
+        +handle(HttpExchange intercambio) void
+        ~de(String ruta, Accion accion, String[] metodos)$ ManejadorApi
+        ~parametro(HttpExchange intercambio, String nombre)$ String
+        ~leerJson(HttpExchange intercambio, Class clase)$ Object
+        ~estadoDe(AccesoException e)$ int
+    }
+    class ApiSede
+    class ApiNoEncontrada
+    class RecursosEstaticos {
+        -String carpeta
+        +handle(HttpExchange intercambio) void
+    }
+    class FiltroSesion {
+        -ServicioAcceso acceso
+        -String nombreCookie
+        -boolean exigeSesion
+        +doFilter(HttpExchange intercambio, Chain cadena) void
+        ~sesionDe(HttpExchange intercambio, ServicioAcceso acceso, String nombreCookie)$ Sesion
+    }
+    class Cookies {
+        <<utility>>
+        ~nombrePara(String codigoSede)$ String
+        ~leer(HttpExchange intercambio, String nombre)$ String
+        ~escribir(HttpExchange intercambio, String nombre, String token)$ void
+        ~borrar(HttpExchange intercambio, String nombre)$ void
+    }
+    class RespuestaHttp {
+        <<utility>>
+        ~json(HttpExchange intercambio, int estado, Object cuerpo)$ void
+        ~error(HttpExchange intercambio, int estado, String mensaje)$ void
+    }
+    class ControladorAcceso {
+        -ServicioAcceso acceso
+        -String nombreCookie
+        ~estado(HttpExchange x) Object
+        ~entrar(HttpExchange x) Object
+        ~salir(HttpExchange x) Object
+        ~usarCodigo(HttpExchange x) Object
+        ~cuentas(HttpExchange x) Object
+        ~cambiarEstado(HttpExchange x) Object
+        ~cambiarClave(HttpExchange x) Object
+    }
+    class ControladorInventario {
+        -ServicioInventario inventario
+        -String codigoSede
+        ~inventarioLocal() ProductoLocalDTO[]
+        ~catalogoGlobal() ProductoGlobalDTO[]
+        ~agregar(SolicitudAgregar solicitud) ResultadoAgregarDTO
+    }
+    class ControladorPedidos {
+        -ServicioPedidos pedidos
+        -Grafo grafo
+        ~registrar(SolicitudPedido solicitud) ResultadoPedidoDTO
+        ~listar(String filtro) PedidoDTO[]
+    }
+    class ControladorEntregas {
+        -ServicioRutas servicioRutas
+        -ServicioEntregas servicioEntregas
+        -FuentePendientes fuente
+        -Grafo grafo
+        ~estado() EstadoEntregasDTO
+        ~iniciar(String hora) EstadoEntregasDTO
+        ~siguiente() EstadoEntregasDTO
+        ~vistaPrevia(String hora) VistaPreviaDTO
+        ~ruta(String destino) RutaConsultadaDTO
+    }
+    class ControladorEstadisticas {
+        -IServicioEstadisticas estadisticas
+        -ServicioPedidos pedidos
+        ~consultar(String desde, String hasta, String peores) EstadisticasDTO
+        ~resumen() ResumenDTO
+    }
+    class FuentePendientes {
+        <<interface>>
+        +pendientesDeSalida(String horaSalida) SolicitudEntrega[]
+    }
+    class PedidosFuentePendientes {
+        -ServicioPedidos servicioPedidos
+        +pendientesDeSalida(String horaSalida) SolicitudEntrega[]
+    }
+    class ServicioAcceso {
+        +int MINUTOS_INACTIVIDAD$
+        -String codigoSede
+        -AlmacenArchivos almacen
+        -ArbolAVL cuentas
+        -ArbolAVL sesiones
+        -ArbolAVL intentos
+        +ServicioAcceso(String codigoSede, Path carpetaDatos)
+        +necesitaInstalacion() boolean
+        +generarCodigoAcceso() String
+        +entrar(String usuario, String clave) String
+        +usarCodigoAcceso(String codigo, String nombre, String usuario, String clave) String
+        +validar(String token, boolean renovar) Sesion
+        +salir(String token) void
+        +cuentas() Cuenta[]
+        +crearCuenta(Sesion quien, String claveConfirmacion, String nombre, String usuario, String clave) void
+        +cambiarEstado(Sesion quien, String claveConfirmacion, String usuario, boolean activa) void
+        +cambiarClave(Sesion quien, String claveConfirmacion, String usuario, String claveNueva) void
+    }
+    class Sesion {
+        -String usuario
+        -String nombre
+        -Instant inicio
+        -Instant ultimoUso
+        +getUsuario() String
+        +getNombre() String
+    }
+    class RegistroCuenta {
+        ~String usuario
+        ~String nombre
+        ~String sal
+        ~String hash
+        ~int iteraciones
+        ~boolean activa
+        ~String creadaEn
+        ~String creadaPor
+        ~String ultimoIngreso
+    }
+    class Cuenta {
+        +String usuario
+        +String nombre
+        +boolean activa
+        +String creadaEn
+        +String creadaPor
+        +String ultimoIngreso
+    }
+    class Contrasenas {
+        <<utility>>
+        +int ITERACIONES$
+        ~nuevaSal(SecureRandom azar)$ String
+        ~cifrar(String clave, String sal, int iteraciones)$ String
+        ~coincide(String clave, String sal, String hash, int iteraciones)$ boolean
+    }
+    class AccesoException {
+        -Motivo motivo
+        -long segundosEspera
+        +getMotivo() Motivo
+        +getSegundosEspera() long
+    }
+    class Motivo {
+        <<enumeration>>
+        SIN_SESION
+        CREDENCIALES
+        BLOQUEADO
+        CODIGO
+        CONFIRMACION
+    }
+    class ServicioPedidos
+    class ServicioInventario
+    class ServicioRutas
+    class ServicioEntregas
+    class IServicioEstadisticas {
+        <<interface>>
+    }
+    class PlanificadorEntregas
+    class AlmacenArchivos
+    class ArbolAVL
+    class Grafo
+
+    ServidorWeb ..> ServiciosWeb : recibe
+    ServidorWeb *-- ControladorAcceso
+    ServidorWeb *-- ControladorInventario
+    ServidorWeb *-- ControladorPedidos
+    ServidorWeb *-- ControladorEntregas
+    ServidorWeb *-- ControladorEstadisticas
+    ServidorWeb *-- "2" FiltroSesion
+    ServidorWeb ..> ManejadorApi : registra cada ruta
+    ServidorWeb ..> RecursosEstaticos : sirve la página
+    ServidorWeb ..> ApiNoEncontrada : rutas inexistentes
+    ApiSede --|> ManejadorApi
+    ManejadorApi ..> RespuestaHttp : responde JSON
+    ManejadorApi ..> AccesoException : traduce a 401, 403 o 429
+    FiltroSesion --> ServicioAcceso
+    FiltroSesion ..> Cookies
+    ControladorAcceso --> ServicioAcceso
+    ControladorAcceso ..> Cookies
+    ControladorInventario --> ServicioInventario
+    ControladorPedidos --> ServicioPedidos
+    ControladorPedidos --> Grafo : valida el destino
+    ControladorEntregas --> ServicioRutas
+    ControladorEntregas --> ServicioEntregas
+    ControladorEntregas --> FuentePendientes
+    ControladorEntregas ..> PlanificadorEntregas : vista previa
+    ControladorEstadisticas --> IServicioEstadisticas
+    ControladorEstadisticas --> ServicioPedidos
+    PedidosFuentePendientes ..|> FuentePendientes
+    PedidosFuentePendientes --> ServicioPedidos
+    ServicioAcceso --> AlmacenArchivos : acceso/cuentas.json
+    ServicioAcceso *-- "3" ArbolAVL : cuentas, sesiones e intentos
+    ServicioAcceso ..> RegistroCuenta : guarda
+    ServicioAcceso ..> Sesion : crea
+    ServicioAcceso ..> Cuenta : devuelve
+    ServicioAcceso ..> Contrasenas : cifra y compara
+    ServicioAcceso ..> AccesoException : lanza
+    AccesoException --> Motivo
+```
+
+Notas:
+- `ServidorWeb` registra cada ruta de la API con un `ManejadorApi`, casi siempre creado con `ManejadorApi.de(ruta, acción, métodos)`; solo `/api/sede` tiene su propia subclase (`ApiSede`). `ManejadorApi` convierte las excepciones en códigos HTTP y responde siempre en JSON.
+- Los controladores usan clases DTO anidadas (`PedidoDTO`, `ProductoGlobalDTO`, `EstadoEntregasDTO`…) para dar a la página solo los datos que necesita; se omiten del diagrama.
+- En `ServicioAcceso`, los árboles AVL usan como clave el usuario (`cuentas` e `intentos`) o la huella SHA-256 del token (`sesiones`). `Cuenta` es una clase anidada pública (`ServicioAcceso.Cuenta`): una vista de solo lectura de la cuenta, sin la sal ni el hash.
+- `Motivo` es el enumerado anidado `AccesoException.Motivo`.
+- `HttpExchange`, `Filter` y `Chain` son clases del servidor HTTP del JDK y se omiten como dependencias externas.
 
 ## Leyenda
 
@@ -1126,9 +1375,9 @@ El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción,
 | `A --> B : rol` | Asociación mediante referencia o rol indicado. |
 | `A ..> B : uso` | Dependencia puntual: creación, parámetro, retorno o uso local. |
 | `1`, `0..*`, `1..*` | Multiplicidad en el extremo de la relación. |
-| `+`, `-`, `#` | Público, privado y protegido. |
+| `+`, `-`, `#`, `~` | Público, privado, protegido y de paquete. |
 | `$` | Miembro estático en la notación de Mermaid. |
-| `<<interface>>`, `<<enumeration>>`, `<<utility>>` | Interfaz, enumeración y clase utilitaria/estática. |
+| `<<interface>>`, `<<enumeration>>`, `<<utility>>`, `<<abstract>>` | Interfaz, enumeración, clase utilitaria/estática y clase abstracta. |
 
 ## Relaciones importantes y justificación
 
@@ -1160,25 +1409,18 @@ El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción,
 | `PersistenciaSede` | composición | `AlmacenArchivos` | La persistencia crea y conserva el almacén de su carpeta. |
 | `RepositorioVentasArchivo` | asociación | `AlmacenArchivos` | Reutiliza el almacén expuesto por `PersistenciaSede` para su archivo `ventas.json`. |
 | `Sede` | asociación de callback | `OyenteCambios*` | Conecta las notificaciones de cambios de catálogo/inventario/pedidos con guardados locales. |
-
-## Inconsistencias y observaciones del código actual
-
-- Los paquetes del código no coinciden exactamente con el contexto: el inventario/catálogo está en `catalogo`, y también existen paquetes `acceso` y `web`.
-- La interfaz web y la API REST sí están implementadas en `web` y `Main` crea `ServidorWeb`; se omitieron deliberadamente porque el alcance del diagrama pide no incluirlas.
-- `Main` usa `Sede.conInventarioReal`. La fábrica `conDemostracion` y las clases del paquete `demo` siguen presentes por compatibilidad/pruebas, pero no son el camino de arranque real y no se dibujan.
-- Los siete contratos solicitados tienen implementadores reales: `InventarioLocal`, `CatalogoGlobal`, `ServicioPedidos`, `RepositorioVentasArchivo`, `ServicioRutas`, `ServicioEstadisticas` y `MensajeriaRabbit`. `RepositorioVentasMemoria` es una implementación adicional usada por la fábrica de demostración.
-- No existen `ListaEnlazada`, `Cola`, `Criterio` ni `RecuperacionSede`. `MinHeap` sí existe, pero no tiene usuarios en producción; Dijkstra usa arreglos. `ArbolAVL` solo extiende `catalogo.AVLTree`, cuya clase contiene el nodo privado.
-- No hay una interfaz común `OyenteCambios`: los contratos existentes son `OyenteCambiosCatalogo`, `OyenteCambiosInventario` y `OyenteCambiosPedidos`, además de `OyenteLiberacionesPendientes`.
-- `ServicioPedidos` usa las clases concretas `InventarioLocal` y `CatalogoGlobal`, pese a que ambas implementan interfaces; la inversión de dependencias en este límite es parcial. `ServicioInventario` también recibe esas clases concretas.
-- Hay ciclos de dependencias de paquetes: `estructuras.ArbolAVL` hereda de `catalogo.AVLTree`, mientras `catalogo` usa `estructuras.ArbolAVL`; además, contratos en `servicios` importan tipos concretos de `rutas`, `estadisticas` y `mensajeria` (`ResultadoRuta`, solicitudes/paradas/recorridos, resultados estadísticos y `RespuestaReserva`).
-- Existen clases públicas `persistencia.Registro*` que ofrecen conversiones, pero el flujo de persistencia activo usa DTOs privados anidados con nombres equivalentes. Esto duplica representaciones y deja las clases públicas sin referencias desde la ruta de producción.
-- La persistencia de inventario, pedidos y ventas usa la carpeta configurada para la sede; la sincronización de stock entre sedes ocurre mediante mensajes RabbitMQ, sin abrir ni consultar los archivos de otra sede.
+| `Main` | dependencia | `ServidorWeb`, `ServicioAcceso` | El punto de entrada crea la web de la sede con sus servicios reales y el servicio de cuentas. |
+| `ServidorWeb` | composición | Controladores | Cada controlador atiende las rutas de una pantalla y vive mientras vive el servidor. |
+| `FiltroSesion` | asociación | `ServicioAcceso` | Cada petición a la API valida la sesión antes de llegar al controlador. |
+| `Controlador*` | asociación | Servicios de la sede | La web usa los mismos servicios que la consola; nunca accede a los archivos ni a otras sedes. |
+| `ServicioAcceso` | composición | `3 ArbolAVL` | Indexa cuentas, sesiones e intentos fallidos con la estructura propia, sin colecciones de Java. |
+| `ServicioAcceso` | dependencia | `Contrasenas` | Las contraseñas se guardan cifradas con PBKDF2; nunca en texto legible. |
 
 ## Defensa de las decisiones de diseño
 
 1. Las interfaces permiten que entregas, rutas, estadísticas y mensajería se comuniquen por contratos en vez de compartir detalles de implementación.
 2. `Pedido` compone sus detalles y `Venta` compone los suyos, porque esos elementos forman parte del agregado y se copian con su entidad propietaria.
 3. Las dependencias puntuales representan algoritmos que reciben o crean resultados, como Dijkstra, los serializadores y el planificador de entregas.
-4. La capa de negocio se separa en catálogo/inventario, pedidos, rutas, entregas y estadísticas; `Sede` ensambla sus implementaciones locales.
+4. La capa de negocio se separa en catálogo/inventario, pedidos, rutas, entregas y estadísticas; `Sede` ensambla sus implementaciones locales. La capa web solo traduce entre HTTP/JSON y esos servicios.
 5. Persistencia abstrae los archivos JSON detrás de `PersistenciaSede` y `AlmacenArchivos`, sin exponerlos a los módulos consumidores.
 6. Cada proceso opera con su propia carpeta de datos y coordina las sedes por RabbitMQ; no hay acceso directo al almacenamiento de otra sede.

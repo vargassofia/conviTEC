@@ -4,15 +4,13 @@
 
 Cada sede necesita mantener un catálogo ordenado por código de producto y responder con rapidez a consultas y cambios de inventario. Debe permitir buscar por código; incorporar o registrar productos; actualizar y eliminar una clave existente; listar en orden ascendente; y localizar el producto antes de reservar, confirmar o liberar unidades. El catálogo y el inventario se cargan desde archivos locales al arrancar. La comunicación de cambios entre sedes se hace mediante mensajes, no leyendo el almacenamiento de otra sede.
 
-El diseño debe respetar las restricciones de no usar colecciones de Java (`RNF-06`), usar una estructura jerárquica de consulta rápida y justificarla (`RNF-07`), implementar por cuenta propia las operaciones algorítmicas requeridas (`RNF-09`), tratar casos especiales (`RNF-11`), persistir en archivos sin base de datos (`RNF-15` a `RNF-17`), mantener código ordenado y validar entradas (`RNF-18`), y permitir que cada integrante explique y justifique su aporte (`RNF-21`). Las operaciones de gestión se identifican aquí como `RF-INV-1` consultar catálogo, `RF-INV-2` incorporar unidades, `RF-INV-3` descontar unidades y `RF-INV-4` sincronizar existencias.
+El diseño debe respetar las restricciones de no usar colecciones de Java (`RNF-03`), usar una estructura jerárquica de consulta rápida y justificarla (`RNF-04`), implementar por cuenta propia las operaciones algorítmicas requeridas (`RNF-06`), tratar casos especiales (`RNF-08`), persistir en archivos sin base de datos (`RNF-12` a `RNF-14`), mantener código ordenado y validar entradas (`RNF-15`), y permitir que cada integrante explique y justifique su aporte (requisito 21 del enunciado). Las operaciones de gestión corresponden a los requerimientos funcionales del DI1: `RF-01` consultar el catálogo, `RF-03` incorporar unidades, `RF-04` descontar unidades y `RF-05` sincronizar existencias.
 
 > **Cita del enunciado, punto 2:** “Para un aspecto del proyecto deben proponer como mínimo dos soluciones. Estas soluciones deben ser diferenciables, es decir, no pueden tener la misma estructura, pero con un cambio mínimo. Pueden considerar la salud y la seguridad pública, el costo total de la vida, el carbono neto cero, así como aspectos relacionados con recursos, culturales, sociales y ambientales según sea necesario. Sugerencia: por cada solución presentar un diagrama básico.”
 >
 > **Cita del enunciado, puntos 3 y 4:** “3. Realizar una comparativa de las propuestas de solución. Utilizar como criterio los requerimientos funcionales y no funcionales, así como cualquier otro criterio que consideren. 4. Selección de la solución seleccionada.”
 >
 > **Requerimiento 7:** “Para el catálogo de productos local de cada sede debe utilizarse una estructura jerárquica que permita consultas rápidas. Y justificar la elección.”
-
-**Nota sobre los identificadores:** `RNF-06` a `RNF-21` y `RF-INV-1` a `RF-INV-4` son IDs provisionales para esta sección; deben alinearse con el DI1 de la Persona 1 antes de la entrega final.
 
 ### Supuestos de análisis
 
@@ -73,16 +71,16 @@ La pila indicada es memoria auxiliar del método, no una colección de `java.uti
 
 | Requerimiento | Aplicación en la alternativa A |
 |---|---|
-| `RNF-06` | La estructura usa nodos propios, referencias, genéricos, `Comparable` y un arreglo auxiliar mínimo; no usa colecciones de `java.util`. |
-| `RNF-07` | La búsqueda por clave es `O(log n)` en peor caso por la altura balanceada. El recorrido en orden produce códigos ascendentes. |
-| `RNF-09` | Inserción, búsqueda, actualización, eliminación, recorrido y validación están implementados en `AVLTree`, no delegados a una colección o árbol de biblioteca. |
-| `RNF-11` | Rechaza clave `null`; insertar clave duplicada devuelve `false` y no reemplaza el valor; actualizar o eliminar inexistentes devuelve `false`; buscar inexistente devuelve `null`; vacío tiene tamaño y altura cero y puede reutilizarse. El visitante `null` se rechaza. |
-| `RNF-15` a `RNF-17` | El árbol no escribe archivos por sí mismo. La persistencia guarda el estado como JSON/arreglos en carpeta local, y al iniciar reconstruye los índices insertando las claves. No requiere base de datos. |
-| `RNF-18` | Catálogo e inventario validan los objetos/códigos antes de insertar, normalizan los códigos y rechazan duplicados al cargar. El árbol valida que la clave no sea `null`; el dominio debe seguir validando valores y textos. |
-| `RNF-21` | Las rotaciones y el invariante AVL se pueden explicar y probar con casos pequeños. Las pruebas actuales cubren inserciones ordenadas/inversas, cuatro rotaciones, claves duplicadas y nulas, eliminación de hoja/nodo/raíz, vacío, orden y 1000 claves. |
-| `RF-INV-1` | `CatalogoGlobal` busca el producto por código y lista mediante recorrido ascendente. |
-| `RF-INV-2` y `RF-INV-3` | `InventarioLocal` localiza la existencia por código; sus operaciones de reserva, confirmación, liberación, agregado y descuento hacen búsquedas en sus índices AVL. |
-| `RF-INV-4` | `CatalogoGlobal` actualiza la copia local del stock conocido por sede tras recibir mensajes; el árbol almacena el índice, no transporta mensajes. |
+| `RNF-03` | La estructura usa nodos propios, referencias, genéricos, `Comparable` y un arreglo auxiliar mínimo; no usa colecciones de `java.util`. |
+| `RNF-04` | La búsqueda por clave es `O(log n)` en peor caso por la altura balanceada. El recorrido en orden produce códigos ascendentes. |
+| `RNF-06` | Inserción, búsqueda, actualización, eliminación, recorrido y validación están implementados en `AVLTree`, no delegados a una colección o árbol de biblioteca. |
+| `RNF-08` | Rechaza clave `null`; insertar clave duplicada devuelve `false` y no reemplaza el valor; actualizar o eliminar inexistentes devuelve `false`; buscar inexistente devuelve `null`; vacío tiene tamaño y altura cero y puede reutilizarse. El visitante `null` se rechaza. |
+| `RNF-12` a `RNF-14` | El árbol no escribe archivos por sí mismo. La persistencia guarda el estado como JSON/arreglos en carpeta local, y al iniciar reconstruye los índices insertando las claves. No requiere base de datos. |
+| `RNF-15` | Catálogo e inventario validan los objetos/códigos antes de insertar, normalizan los códigos y rechazan duplicados al cargar. El árbol valida que la clave no sea `null`; el dominio debe seguir validando valores y textos. |
+| Defensa (requisito 21 del enunciado) | Las rotaciones y el invariante AVL se pueden explicar y probar con casos pequeños. Las pruebas actuales cubren inserciones ordenadas/inversas, cuatro rotaciones, claves duplicadas y nulas, eliminación de hoja/nodo/raíz, vacío, orden y 1000 claves. |
+| `RF-01` | `CatalogoGlobal` busca el producto por código y lista mediante recorrido ascendente. |
+| `RF-03` y `RF-04` | `InventarioLocal` localiza la existencia por código; sus operaciones de reserva, confirmación, liberación, agregado y descuento hacen búsquedas en sus índices AVL. |
+| `RF-05` | `CatalogoGlobal` actualiza la copia local del stock conocido por sede tras recibir mensajes; el árbol almacena el índice, no transporta mensajes. |
 
 **Alcance pendiente en la API de catálogo:** el AVL sí implementa `eliminar(clave)`, pero `CatalogoGlobal` no expone un método público para eliminar un producto. Si la eliminación del catálogo es un requisito funcional de la entrega, debe confirmarse y conectarse en la capa de negocio; no se atribuye esa operación a `CatalogoGlobal` en el diseño real.
 
@@ -131,16 +129,16 @@ Para un orden `m` fijo, el número de niveles es `O(log_m n)`. Si se busca dentr
 
 | Requerimiento | Aplicación en la alternativa B |
 |---|---|
-| `RNF-06` | Puede implementarse con nodos, arreglos de claves/valores e hijos propios, sin colecciones de `java.util`; aún habría que programarlo. |
-| `RNF-07` | La estructura jerárquica y el balance por profundidad uniforme permiten búsqueda `O(log_m n)`; recorrido de nodos en orden lista los códigos. |
-| `RNF-09` | Se deben implementar desde cero búsqueda, división, promoción, redistribución, fusión, recorrido y validación. Es una alternativa de análisis; no forma parte del código implementado. |
-| `RNF-11` | Debe especificar y probar árbol vacío/raíz hoja, clave inexistente, duplicados, nodos llenos, subocupación, divisiones y fusiones hasta la raíz. No se afirma que estos casos estén cubiertos por el proyecto actual. |
-| `RNF-15` a `RNF-17` | También puede serializar los productos como arreglos/JSON y reconstruir el árbol al iniciar. Para aprovechar lecturas de disco por bloques habría que cambiar el formato y la estrategia actuales. |
-| `RNF-18` | Puede validar claves y casos inválidos como el AVL, pero el formato de nodos y ocupación aumenta la cantidad de invariantes que mantener. |
-| `RNF-21` | Es defendible explicando ocupación, promociones y fusiones; la explicación y la prueba son más extensas porque hay más casos de reparación. |
-| `RF-INV-1` | Permite buscar por código y recorrer en orden; el recorrido produce las claves en orden ascendente. |
-| `RF-INV-2` y `RF-INV-3` | Reserva, confirmación, liberación, agregado y descuento pueden localizar la clave en el árbol, igual que con AVL. |
-| `RF-INV-4` | El árbol puede indexar el stock conocido recibido; la sincronización sigue siendo responsabilidad de RabbitMQ y de la lógica del catálogo. |
+| `RNF-03` | Puede implementarse con nodos, arreglos de claves/valores e hijos propios, sin colecciones de `java.util`; aún habría que programarlo. |
+| `RNF-04` | La estructura jerárquica y el balance por profundidad uniforme permiten búsqueda `O(log_m n)`; recorrido de nodos en orden lista los códigos. |
+| `RNF-06` | Se deben implementar desde cero búsqueda, división, promoción, redistribución, fusión, recorrido y validación. Es una alternativa de análisis; no forma parte del código implementado. |
+| `RNF-08` | Debe especificar y probar árbol vacío/raíz hoja, clave inexistente, duplicados, nodos llenos, subocupación, divisiones y fusiones hasta la raíz. No se afirma que estos casos estén cubiertos por el proyecto actual. |
+| `RNF-12` a `RNF-14` | También puede serializar los productos como arreglos/JSON y reconstruir el árbol al iniciar. Para aprovechar lecturas de disco por bloques habría que cambiar el formato y la estrategia actuales. |
+| `RNF-15` | Puede validar claves y casos inválidos como el AVL, pero el formato de nodos y ocupación aumenta la cantidad de invariantes que mantener. |
+| Defensa (requisito 21 del enunciado) | Es defendible explicando ocupación, promociones y fusiones; la explicación y la prueba son más extensas porque hay más casos de reparación. |
+| `RF-01` | Permite buscar por código y recorrer en orden; el recorrido produce las claves en orden ascendente. |
+| `RF-03` y `RF-04` | Reserva, confirmación, liberación, agregado y descuento pueden localizar la clave en el árbol, igual que con AVL. |
+| `RF-05` | El árbol puede indexar el stock conocido recibido; la sincronización sigue siendo responsabilidad de RabbitMQ y de la lógica del catálogo. |
 
 **Ventajas:** menos niveles que un AVL por tener varios hijos por nodo; agrupa varias claves en un mismo nodo; buen ajuste para lectura/escritura por bloques en disco y para conjuntos grandes.
 
@@ -163,11 +161,11 @@ Escala: `1` = ajuste bajo y `5` = ajuste alto. Cada celda explica el puntaje; la
 
 | Criterio | Peso | AVL: puntaje y justificación | B: puntaje y justificación |
 |---|---:|---|---|
-| Consulta rápida (RNF-07) | 20% | **5** — `O(log n)` peor caso y recorrido ordenado ya disponibles. | **4** — `O(log_m n)` niveles, pero el árbol aún no está implementado ni medido en memoria. |
-| Sin colecciones nativas (RNF-06) | 8% | **5** — Usa nodos propios, arreglos y `Comparable`. | **5** — Puede implementarse con nodos/arreglos propios, aunque queda trabajo de implementación. |
-| Algoritmos propios (RNF-09) | 8% | **5** — Operaciones del índice están implementadas en el proyecto. | **3** — Sería propio si se programa, pero ahora no existe implementación para verificar. |
-| Casos especiales (RNF-11) | 8% | **5** — Las pruebas actuales cubren duplicados, ausentes, clave nula, vacío y formas de eliminación. | **2** — Se deben diseñar e implementar pruebas para ocupación mínima/máxima, división, redistribución y fusión. |
-| Persistencia en archivos (RNF-15 a RNF-17) | 10% | **4** — La carga/guardado JSON local y reconstrucción existen, aunque el árbol se reconstruye y no persiste su estructura directamente. | **3** — Es posible serializar los datos, pero hay que crear y probar su reconstrucción; no aprovecha por sí solo el JSON actual para E/S por bloques. |
+| Consulta rápida (RNF-04) | 20% | **5** — `O(log n)` peor caso y recorrido ordenado ya disponibles. | **4** — `O(log_m n)` niveles, pero el árbol aún no está implementado ni medido en memoria. |
+| Sin colecciones nativas (RNF-03) | 8% | **5** — Usa nodos propios, arreglos y `Comparable`. | **5** — Puede implementarse con nodos/arreglos propios, aunque queda trabajo de implementación. |
+| Algoritmos propios (RNF-06) | 8% | **5** — Operaciones del índice están implementadas en el proyecto. | **3** — Sería propio si se programa, pero ahora no existe implementación para verificar. |
+| Casos especiales (RNF-08) | 8% | **5** — Las pruebas actuales cubren duplicados, ausentes, clave nula, vacío y formas de eliminación. | **2** — Se deben diseñar e implementar pruebas para ocupación mínima/máxima, división, redistribución y fusión. |
+| Persistencia en archivos (RNF-12 a RNF-14) | 10% | **4** — La carga/guardado JSON local y reconstrucción existen, aunque el árbol se reconstruye y no persiste su estructura directamente. | **3** — Es posible serializar los datos, pero hay que crear y probar su reconstrucción; no aprovecha por sí solo el JSON actual para E/S por bloques. |
 | Complejidad de implementación | 14% | **5** — Código existente con inserción, actualización, búsqueda, eliminación y recorrido. | **2** — Requiere implementar y depurar más mecanismos de balance multiway. |
 | Facilidad de pruebas | 10% | **5** — Pruebas existentes cubren las cuatro rotaciones y 1000 inserciones/eliminaciones. | **2** — La batería debe incluir niveles y combinaciones de divisiones/fusiones que aún no existen. |
 | Facilidad de defensa oral | 8% | **5** — Altura, factor de balance y cuatro rotaciones son explicables con un ejemplo breve. | **3** — Defendible, pero hay que explicar orden, ocupación, promociones y fusiones con más casos. |
@@ -231,14 +229,3 @@ El catálogo normaliza códigos y valida datos antes de modificar el índice.
 No se serializan sus enlaces ni nodos; el estado del catálogo se persiste como datos JSON locales.
 Al iniciar, `Sede` carga los productos y `CatalogoGlobal.cargarEstado` inserta las claves en árboles nuevos.
 Cada sede utiliza su carpeta configurada y sincroniza existencias remotas mediante mensajes.
-
-## Datos por verificar o completar antes de entregar
-
-- Alinear los IDs provisionales (`RNF-06` a `RNF-21` y `RF-INV-1` a `RF-INV-4`) con los IDs exactos del DI1 de la Persona 1.
-- Revisar el estado descrito en DI3 y otros documentos: algunos archivos actuales aún indican que catálogo, inventario, pedidos y persistencia están pendientes, aunque ya existen en el código.
-- Confirmar si el catálogo debe permitir eliminar productos desde su servicio público; el árbol admite borrar claves, pero `CatalogoGlobal` hoy no expone esa operación.
-- Confirmar con el equipo/docente el uso de “orden” del árbol B; aquí se define explícitamente como máximo de hijos.
-- Confirmar que el tamaño “decenas, a lo sumo cientos” sigue siendo el volumen esperado en el alcance final.
-- Verificar que la versión final del código conserva la implementación, pruebas y flujo de carga descritos (`AVLTree`, `CatalogoGlobal`, `InventarioLocal`, `PersistenciaSede` y `Sede.conInventarioReal`).
-- Si se quiere incluir afirmaciones cuantitativas de rendimiento, ejecutar y documentar benchmarks comparables; este análisis solo aporta complejidades teóricas y la estimación de altura derivada de la cota.
-- Revisar con el equipo si las horas de implementación/mantenimiento deben estimarse y añadirse; no se inventaron cifras.
