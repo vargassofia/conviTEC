@@ -19,13 +19,13 @@ flowchart TB
     empleado(["Empleado de la sede"])
 
     subgraph presentacion["Presentación"]
-        web["Interfaz web y API REST<br/>«pendiente: Persona 1»"]:::pendiente
+        web["Interfaz web y API REST<br/>servidor integrado"]
         consola["app.ConsolaSede<br/>consola de prueba"]
     end
 
     subgraph arranque["app y config"]
         main["app.Main<br/>ArgumentosSede"]
-        sede["app.Sede<br/>conDemostracion"]
+        sede["app.Sede<br/>conInventarioReal"]
         config["config.ConfigSede<br/>SedesConocidas"]
         props[("sedes/sede-COD.properties")]
     end
@@ -34,7 +34,7 @@ flowchart TB
         srutas["rutas.ServicioRutas<br/>implementa IServicioRutas"]
         sentregas["entregas.ServicioEntregas"]
         sestad["estadisticas.ServicioEstadisticas<br/>implementa IServicioEstadisticas"]
-        spedidos["Servicio de pedidos<br/>«pendiente: Persona 2»"]:::pendiente
+        spedidos["pedidos.ServicioPedidos"]
     end
 
     subgraph dominio["Lógica"]

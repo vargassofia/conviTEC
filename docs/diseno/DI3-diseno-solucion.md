@@ -12,7 +12,7 @@ Este documento explica el diseño y las decisiones que lo justifican. Los diagra
 | [secuencias.md](secuencias.md) | Pedido exitoso entre 2 sedes, rechazo por stock, rechazo por ruta, timeout y salida de entregas paso a paso |
 | [clases-persona3.md](clases-persona3.md) | Diagramas de clases de `grafo`, `rutas`, `modelo` (ventas), `entregas`, `estadisticas`, `mensajeria`, `config` y `app` |
 
-**Estado.** Están implementados y probados (166 pruebas JUnit) el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque. Faltan la interfaz web y la API REST (Persona 1), y el inventario, el catálogo global, los pedidos y la persistencia (Persona 2). Esas partes aparecen en los diagramas como **«pendiente»**, con el nombre de la interfaz que deben implementar.
+**Estado actual.** El grafo, Dijkstra, las rutas, las ventas, las estadísticas, la mensajería, la configuración, el inventario, el catálogo AVL, los pedidos, la persistencia, la API REST y la interfaz web están implementados. Deben conservarse las pruebas demo para compatibilidad y usarse `Sede.conInventarioReal` en el arranque de producción.
 
 ## Organización
 
@@ -41,7 +41,7 @@ El código está en `cr.ac.tec.convitec`, separado por responsabilidad:
 ### 2. Dijkstra O(V²) con arreglos
 **Requerimiento:** RNF 10 (camino más corto con Dijkstra propio); restricción de no usar colecciones (número por confirmar). <!-- TODO DI1: actualizar IDs -->
 
-`Dijkstra.calcular` usa tres arreglos (`dist[]`, `previo[]` y `visitado[]`), y en cada paso busca de forma lineal el vértice no visitado más cercano. Eso cuesta O(V²): con V = 13 son unas 169 comparaciones por ejecución, una cantidad despreciable. Una cola de prioridad daría O((V+E) log V), pero no se puede usar `PriorityQueue` y un heap propio agregaría código y riesgo sin ninguna ganancia práctica en un grafo de este tamaño. El algoritmo termina antes si el vértice más cercano es inalcanzable, y **nunca suma sobre `SIN_CONEXION`**, para evitar el desbordamiento. El resultado, `ResultadoDijkstra`, guarda las distancias y los previos hacia **todos** los vértices, y reconstruye cualquier camino recorriendo `previos[]` hacia atrás.
+`Dijkstra.calcular` usa tres arreglos (`dist[]`, `previo[]` y `visitado[]`), y en cada paso busca de forma lineal el vértice no visitado más cercano. Eso cuesta O(V²): con V = 13 son unas 169 comparaciones por ejecución, una cantidad despreciable para este grafo. El algoritmo termina antes si el vértice más cercano es inalcanzable, y **nunca suma sobre `SIN_CONEXION`**, para evitar el desbordamiento. El resultado, `ResultadoDijkstra`, guarda las distancias y los previos hacia **todos** los vértices, y reconstruye cualquier camino recorriendo `previos[]` hacia atrás.
 
 ### 3. Destino más cercano y Dijkstra de nuevo tras cada entrega
 **Requerimiento:** RNF 10, Dijkstra se ejecuta de nuevo tras cada entrega desde la ubicación actual. <!-- TODO DI1: actualizar IDs -->

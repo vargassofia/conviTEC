@@ -3,9 +3,9 @@
 Parte del [DI3 — Diseño de la solución](DI3-diseno-solucion.md).
 
 Convenciones:
-- **«pendiente»**: participante de la Persona 1 o de la Persona 2 que todavía no existe. Se nombra por la interfaz que implementará (`IInventarioLocal`, `IGestorPedidos`...). El "servicio de pedidos" de la Persona 2 todavía no tiene nombre de clase.
+- Las clases reales son `InventarioLocal`, `CatalogoGlobal`, `ServicioPedidos` y `PersistenciaSede`. Las clases de `demo` se conservan únicamente para compatibilidad y pruebas.
 - Los métodos, tipos de mensaje, exchanges y colas son los reales del código.
-- Los productos y cantidades son los de las clases de demostración (`demo.InventarioDemo`). Por ejemplo, B01 "Bebida" solo existe en LIM.
+- Los productos y cantidades pueden cargarse desde persistencia; B01 "Bebida" solo tiene stock inicial en LIM.
 - Ruta de los mensajes: `MensajeriaRabbit` publica en `convitec.directo` con routing key = código de la sede destino, y el mensaje llega a la cola `convitec.sede.COD`. Las respuestas van a la cola exclusiva indicada en `replyTo`, y las actualizaciones de stock a `convitec.stock` (fanout).
 
 ## a) Pedido exitoso con productos de 2 sedes
