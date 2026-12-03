@@ -30,13 +30,13 @@ mvn test
 
 | Fecha | Pruebas ejecutadas | Fallas | Errores | Saltadas | Tiempo |
 |---|---|---|---|---|---|
-| 01/12/2026 | 327 | 0 | 0 | 0 | 24 s |
+| 02/12/2026 | 324 | 0 | 0 | 0 | 20 s |
 
 Qué comprueba cada grupo de pruebas:
 
 | Área | Clases de prueba | Pruebas | Qué comprueban |
 |---|---|---|---|
-| Estructuras de datos | `ArbolAVLTest`, `AVLTreeTest`, `MinHeapTest` | 15 | Inserción, búsqueda, eliminación, las cuatro rotaciones y el balance del AVL; orden del heap |
+| Estructuras de datos | `ArbolAVLTest`, `AVLTreeTest` | 12 | Inserción, búsqueda, eliminación, las cuatro rotaciones y el balance del AVL |
 | Grafo y rutas | `GrafoTest`, `CargadorGrafoTest`, `DijkstraTest`, `PlanificadorEntregasTest`, `SalidasDiariasTest`, `ServicioRutasTest` | 54 | Matriz de adyacencia, carga del JSON, caminos más cortos, destinos inalcanzables, recorrido de entregas, salidas diarias |
 | Ordenamiento y estadísticas | `OrdenamientoTest`, `ServicioEstadisticasTest` | 23 | MergeSort estable, producto estrella, ranking, peores pedidos, historial |
 | Modelo | `ProductoTest`, `ExistenciaTest`, `VentaTest` | 30 | Validaciones de productos, existencias y ventas |
@@ -48,7 +48,7 @@ Qué comprueba cada grupo de pruebas:
 | Arranque y configuración | `SedeArranqueTest`, `ArgumentosSedeTest`, `ConfigSedeTest`, `ConsolaSedeTest`, `ComandoConsolaTest`, `InventarioDemoTest` | 51 | Arranque de las cuatro sedes, restauración, configuración y consola |
 | Interfaz web y API | `ServidorWebTest`, `ApiNegocioTest`, `ApiMapaEntregasTest`, `ApiAccesoTest`, `CargadorUbicacionesTest` | 52 | Endpoints REST, validaciones, entregas, inicio de sesión y protección de la API |
 | Acceso | `ServicioAccesoTest` | 14 | Cuentas, contraseñas cifradas, código de acceso, sesiones y bloqueo por intentos |
-| **Total** | **40 clases** | **327** | |
+| **Total** | **39 clases** | **324** | |
 
 ## 3. Validación de requerimientos funcionales
 
@@ -87,11 +87,11 @@ Qué comprueba cada grupo de pruebas:
 |---|---|---|---|---|
 | RNF-01 | Java y programación orientada a objetos | Inspección | `pom.xml` (Java 21). Clases organizadas por responsabilidad y contratos en el paquete `servicios` (`IInventarioLocal`, `IMensajeria`, `IGestorPedidos`…). | ✅ Cumple |
 | RNF-02 | Interfaz web y separación en capas | Inspección, prueba automatizada | Paquetes separados: `web` (interfaz y API), `pedidos`/`catalogo`/`rutas`/`entregas` (lógica), `estructuras`/`grafo` (estructuras de datos), `persistencia` (archivos). `ServidorWebTest` (14 pruebas). | ✅ Cumple |
-| RNF-03 | Estructuras propias, sin colecciones de Java | Inspección | En `src/main` no se importan colecciones (`List`, `Map`, `Set`, etc.). Solo se usan arreglos nativos y utilidades que no son colecciones (`Arrays.copyOf` para agrandar el arreglo de `MinHeap`). | ✅ Cumple |
+| RNF-03 | Estructuras propias, sin colecciones de Java | Inspección | En `src/main` no se importan colecciones (`List`, `Map`, `Set`, etc.). Solo se usan arreglos nativos y utilidades de `java.util` que no almacenan elementos (por ejemplo `Base64`, `Locale` y `TimeoutException`). | ✅ Cumple |
 | RNF-04 | Catálogo con estructura jerárquica de consulta rápida | Inspección, prueba automatizada | Árbol AVL propio (`catalogo/AVLTree`, `estructuras/ArbolAVL`). `ArbolAVLTest.insercionesAscendentesDescendentesYLasCuatroRotaciones`, `ArbolAVLTest.milClavesCongruencialesMantienenBalanceEnCadaOperacion`. | ✅ Cumple |
 | RNF-05 | Grafo no dirigido, ponderado, con matriz de adyacencia | Inspección, prueba automatizada | `grafo/Grafo.java`: `private int[][] matriz`. `GrafoTest.aristaEsBidireccional`, `GrafoTest.diagonalEsCeroYSinRutaEsSinConexion`. | ✅ Cumple |
 | RNF-06 | Búsqueda, recorrido y ordenamiento propios, sin `sort()` | Inspección, prueba automatizada | MergeSort propio en `estadisticas/Ordenamiento.java`. `OrdenamientoTest.esEstable`, `OrdenamientoTest.noModificaElOriginal`. No hay llamadas a `sort()` en el código del equipo (Java ni JavaScript). | ✅ Cumple |
-| RNF-07 | Dijkstra propio, recalculado tras cada entrega | Inspección, prueba automatizada | `grafo/Dijkstra.java` con `grafo/MinHeap.java`. `DijkstraTest.calcularDesdeSanJoseCoincideConCaminoMasCorto`, `PlanificadorEntregasTest.pasoAPasoIgualAlCompleto`. | ✅ Cumple |
+| RNF-07 | Dijkstra propio, recalculado tras cada entrega | Inspección, prueba automatizada | `grafo/Dijkstra.java`, que recorre arreglos propios (`dist`, `previo` y `visitado`). `DijkstraTest.calcularDesdeSanJoseCoincideConCaminoMasCorto`, `PlanificadorEntregasTest.pasoAPasoIgualAlCompleto`. | ✅ Cumple |
 | RNF-08 | Casos especiales: vacíos, inexistentes, duplicados, inalcanzables | Prueba automatizada | `GrafoTest.grafoNuevoEstaVacio`, `DijkstraTest.destinosInalcanzablesNoLanzanExcepcion`, `ArbolAVLTest.rechazaDuplicadosSinReemplazarYActualiza`, `OrdenamientoTest.vacioYUnElemento`, `PlanificadorEntregasTest.pendientesVaciosONulos`, `PlanificadorEntregasTest.destinoInexistenteVaANoAlcanzables`. | ✅ Cumple |
 | RNF-09 | Cuatro sedes independientes, en al menos dos computadoras | Prueba automatizada, prueba en red | `SedeArranqueTest.lasCuatroSedesArrancanYCierran`. En red: las sedes se repartieron entre dos computadoras (ver sección 6). | ✅ Cumple |
 | RNF-10 | Comunicación solo por mensajes (RabbitMQ) | Prueba automatizada, prueba en red | `IntegracionSedesRabbitTest` (8 pruebas con RabbitMQ real), `MensajeriaRabbitIntegracionTest` (6 pruebas). | ✅ Cumple |
@@ -100,7 +100,7 @@ Qué comprueba cada grupo de pruebas:
 | RNF-13 | Recuperar la información al iniciar, con consistencia | Prueba automatizada | `SedeArranqueTest.fabricaRealRestauraElStockYLasReservasTrasCerrarYSedeNueva`, `IntegracionSedesRabbitTest.cerrarYReabrirRestauraEstadoVentasYContinuaIds`, `ServicioPedidosTest.recuperacionCancelaPedidoEnProcesoYLiberaReservaLocal`. | ✅ Cumple |
 | RNF-14 | Sin gestores de bases de datos | Inspección | Las dependencias en `pom.xml` son solo `amqp-client` (RabbitMQ), `gson` (JSON), `slf4j` (mensajes del sistema) y `junit` (pruebas). Ninguna base de datos. | ✅ Cumple |
 | RNF-15 | Manejo de entradas inválidas y errores | Prueba automatizada | `ApiNegocioTest.erroresDelFormularioNoCreanPedidos`, `ServidorWebTest.puertoOcupadoDaUnMensajeClaro`, `ProcesadorMensajesTest.mensajesMalosSeIgnoranSinExcepcion`, `IntegracionSedesRabbitTest.sedeApagadaProvocaTimeoutYAlReabrirNoQuedaReserva`, `AlmacenArchivosTest.contenidoVacioTruncadoYTipoIncorrectoSeAislanComoDanados`. | ✅ Cumple |
-| RNF-16 | Pruebas de estructuras, algoritmos, comunicación y persistencia | Prueba automatizada | 327 pruebas, 0 fallas (sección 2), con casos normales y excepcionales en cada área. | ✅ Cumple |
+| RNF-16 | Pruebas de estructuras, algoritmos, comunicación y persistencia | Prueba automatizada | 324 pruebas, 0 fallas (sección 2), con casos normales y excepcionales en cada área. | ✅ Cumple |
 | RNF-17 | Cada sede accede solo a sus registros, salvo el catálogo global | Inspección, prueba automatizada | Cada servidor web usa solo los servicios de su sede. `ApiAccesoTest.sinSesionLaApiNoResponde` (la sesión de una sede no sirve en otra). | ✅ Cumple |
 | RNF-18 | `README.md` con instrucciones y diagrama UML de clases | Inspección | `README.md` con los requisitos, la compilación, la ejecución de una sede y el despliegue en dos computadoras. Diagrama UML de clases en `docs/diseno/UML-clases.md`, enlazado desde el README. | ✅ Cumple |
 
@@ -113,7 +113,7 @@ Qué comprueba cada grupo de pruebas:
 | RNF-20 | Seguridad (consistencia de las operaciones) | Prueba automatizada | `ServicioPedidosTest.dosPedidosSimultaneosCompitiendoPorLaUltimaUnidadDejanUnaSolaReservaConfirmada`, `IntegracionSedesRabbitTest.unaDeDosSolicitudesConcurrentesGanaLaUltimaUnidadSinDejarReservas`, `InventarioLocalTest.concurrenciaNoPermiteReservarMasStockDelDisponible`. | ✅ Cumple |
 | RNF-21 | Costo total de la vida | Inspección, prueba en red | Todas las herramientas son gratuitas o de código abierto: Java, Maven, RabbitMQ, Gson, Leaflet y mapas de OpenStreetMap. El sistema funcionó en dos computadoras de uso común, sin servidores ni licencias pagadas. | ✅ Cumple |
 | RNF-22 | Carbono neto cero | Prueba automatizada, demostración | `PlanificadorEntregasTest.alajuelaCuatroDestinos` (elige el destino más cercano en cada paso), `PlanificadorEntregasTest.sanJoseAgrupaPedidosDelMismoDestino`, `SalidasDiariasTest` (entregas concentradas en dos salidas). La reducción de emisiones no se midió en kilómetros reales. | ✅ Cumple |
-| RNF-23 | Recursos | Prueba en red, inspección | Las cuatro sedes funcionaron en dos computadoras comunes conectadas por un hotspot. Los datos de cada sede son archivos JSON pequeños, y las 327 pruebas corren en unos 24 segundos. | ✅ Cumple |
+| RNF-23 | Recursos | Prueba en red, inspección | Las cuatro sedes funcionaron en dos computadoras comunes conectadas por un hotspot. Los datos de cada sede son archivos JSON pequeños, y las 324 pruebas corren en unos 20 segundos. | ✅ Cumple |
 | RNF-24 | Sociales | Demostración | Interfaz con lenguaje sencillo, mensajes de error que explican qué hacer, confirmaciones antes de acciones importantes y tablas que se adaptan al celular (probado en un celular real). No se hicieron pruebas formales con usuarios finales. | ✅ Cumple |
 | RNF-25 | Culturales | Demostración, prueba automatizada | Interfaz en español, montos en colones (₡) y fechas con formato de Costa Rica, nombres reales de los lugares. `ServidorWebTest.apiSedeConservaLasTildes`, `ApiMapaEntregasTest.rutaIgnoraTildesYMayusculas`. | ✅ Cumple |
 | RNF-26 | Ambientales | Demostración | Pedidos, ventas e inventario se registran solo en formato digital, sin impresiones. El impacto del transporte se valida en RNF-22. | ✅ Cumple |
@@ -149,6 +149,6 @@ Se validaron los 52 requerimientos definidos en el DI1: 26 funcionales y 26 no f
 | Salud, seguridad, costo, carbono, recursos, sociales, culturales y ambientales (RNF-19 a RNF-26) | 8 | 0 | 0 | 1 (salud pública) |
 | **Total** | **52** | **0** | **0** | **1** |
 
-La validación se apoyó en evidencia verificable: 327 pruebas automatizadas que se ejecutaron sin fallas, incluidas pruebas de comunicación con un RabbitMQ real; la revisión del código y de los archivos que genera cada sede; la demostración de cada función en la interfaz web; y una prueba con dos computadoras conectadas por red, en la que un cambio de inventario hecho en una se reflejó en la otra únicamente por medio de mensajes.
+La validación se apoyó en evidencia verificable: 324 pruebas automatizadas que se ejecutaron sin fallas, incluidas pruebas de comunicación con un RabbitMQ real; la revisión del código y de los archivos que genera cada sede; la demostración de cada función en la interfaz web; y una prueba con dos computadoras conectadas por red, en la que un cambio de inventario hecho en una se reflejó en la otra únicamente por medio de mensajes.
 
 Con base en estos resultados, el diseño final cumple el objetivo del proyecto: cuatro sedes independientes que administran su propio inventario y sus pedidos, comparten la disponibilidad de productos mediante mensajes, planifican las entregas con el algoritmo de Dijkstra sobre un grafo representado con una matriz de adyacencia, y registran sus ventas y estadísticas de forma persistente. Además, el diseño atiende los aspectos de seguridad, costo, consumo de recursos, impacto ambiental del transporte y facilidad de uso planteados en el DI1. Las limitaciones identificadas (sección 7) no impiden el cumplimiento de los requerimientos y quedan como mejoras para una siguiente versión del sistema.

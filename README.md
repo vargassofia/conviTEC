@@ -41,7 +41,7 @@ brew services start rabbitmq  # macOS
 ## Compilar y generar el jar
 
 ```bash
-mvn clean test       # compila y corre las pruebas (327)
+mvn clean test       # compila y corre las pruebas (324)
 mvn clean package    # genera target/convitec-sede.jar (incluye todas las dependencias)
 ```
 
@@ -271,7 +271,7 @@ Con las cuatro sedes abiertas en dos computadoras:
 | `catalogo` | Catálogo global e inventario local con árbol AVL propio |
 | `estructuras` | Estructuras de datos propias (árbol AVL) |
 | `pedidos` | Registro de pedidos con reservas entre sedes |
-| `grafo` | Grafo con matriz de adyacencia, MinHeap y Dijkstra |
+| `grafo` | Grafo con matriz de adyacencia y Dijkstra |
 | `rutas` | Planificador de entregas y salidas diarias |
 | `entregas` | Registro de entregas como ventas |
 | `estadisticas` | Historial, producto estrella, peores pedidos y MergeSort propio |
