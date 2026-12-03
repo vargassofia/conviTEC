@@ -1,18 +1,18 @@
 # DI3 — Diseño de la solución
 
-<!-- TODO DI1: actualizar IDs. Los requerimientos se citan con la numeración de los requerimientos no funcionales (RNF) del enunciado; cuando exista el DI1, cambiarlos por sus IDs. Los que dicen "número por confirmar" no tienen todavía un RNF identificado. -->
-
 ConviTEC simula una cadena de 4 tiendas de conveniencia: Liberia (LIB), Alajuela (ALA), San José (SJO) y Limón (LIM). Cada sede es una **aplicación Java independiente**, con sus propios archivos, y se comunica con las demás **solo por mensajes RabbitMQ**. Las 4 sedes se ejecutan en al menos 2 computadoras conectadas al mismo broker.
 
-Este documento explica el diseño y las decisiones que lo justifican. Los diagramas están en archivos aparte:
+Este documento explica el diseño y las decisiones que lo justifican. Los requerimientos se citan con los códigos del [DI1](DI1-requerimientos.md) (RF-xx y RNF-xx). Los diagramas están en archivos aparte:
 
 | Documento | Contenido |
 |---|---|
 | [arquitectura.md](arquitectura.md) | Componentes de una sede, despliegue en 2 computadoras, topología de RabbitMQ y dependencias entre paquetes |
 | [secuencias.md](secuencias.md) | Pedido exitoso entre 2 sedes, rechazo por stock, rechazo por ruta, timeout y salida de entregas paso a paso |
-| [clases-persona3.md](clases-persona3.md) | Diagramas de clases de `grafo`, `rutas`, `modelo` (ventas), `entregas`, `estadisticas`, `mensajeria`, `config` y `app` |
+| [clases-persona3.md](clases-persona3.md) | Diagramas de clases detallados de `grafo`, `rutas`, `modelo` (ventas), `entregas`, `estadisticas`, `mensajeria`, `config` y `app` |
+| [UML-clases.md](UML-clases.md) | Diagrama UML de clases de todo el sistema |
+| [DI2-DI4-alternativas.md](DI2-DI4-alternativas.md) | Alternativas para la estructura del catálogo (árbol AVL frente a árbol B) y su comparación |
 
-**Estado.** Están implementados y probados (166 pruebas JUnit) el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque. La interfaz web, la API REST y el control de acceso (Persona 1) están implementados y probados; su diseño se explica en las decisiones 15 a 23. Faltan el inventario, el catálogo global, los pedidos y la persistencia (Persona 2). Esas partes aparecen en los diagramas como **«pendiente»**, con el nombre de la interfaz que deben implementar.
+**Estado.** Todo el sistema está implementado y probado, con 327 pruebas JUnit sin fallas: el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque (Persona 3); el catálogo, el inventario, los pedidos y la persistencia (Persona 2); y la interfaz web, la API REST y el control de acceso (Persona 1). La validación de cada requerimiento está en el [DI4](DI4-validacion.md).
 
 ## Organización
 
@@ -20,15 +20,19 @@ El código está en `cr.ac.tec.convitec`, separado por responsabilidad:
 
 | Paquete | Responsabilidad |
 |---|---|
-| `grafo` | Mapa de rutas (matriz de adyacencia) y Dijkstra |
+| `grafo` | Mapa de rutas (matriz de adyacencia), carga de `rutas.json` y Dijkstra |
 | `rutas` | Planificador de entregas y salidas diarias |
-| `modelo` | Venta y DetalleVenta (Pedido y Producto: Persona 2) |
-| `entregas` | Convierte las entregas en ventas |
+| `modelo` | Producto, Existencia, Pedido, DetallePedido, Venta y DetalleVenta |
+| `entregas` | Convierte las entregas en ventas y las guarda |
 | `estadisticas` | Historial, producto estrella, peores pedidos y MergeSort propio |
 | `mensajeria` | Formato de mensajes y transporte RabbitMQ |
 | `config` | Configuración de cada sede |
+| `catalogo` | Catálogo global e inventario local, indexados con un árbol AVL propio |
+| `estructuras` | Estructuras de datos propias (árbol AVL) |
+| `pedidos` | Registro de pedidos con reservas en la sede local y en las otras sedes |
+| `persistencia` | Guardado atómico y recuperación de los archivos JSON de cada sede |
 | `servicios` | Interfaces (contratos) entre los módulos de las integrantes |
-| `demo` | Inventario y catálogo provisionales, para probar sin el código de la Persona 2 |
+| `demo` | Inventario y catálogo de demostración, usados solo en pruebas |
 | `app` | Arranque (`Main`, `Sede`) y consola de prueba |
 | `web` | Servidor HTTP, API REST, controladores de cada pantalla y archivos de la página (`src/main/resources/web`) |
 | `acceso` | Cuentas, contraseñas cifradas, código de acceso y sesiones de la página |
@@ -36,17 +40,17 @@ El código está en `cr.ac.tec.convitec`, separado por responsabilidad:
 ## Decisiones de diseño
 
 ### 1. Matriz de adyacencia para el grafo
-**Requerimiento:** RNF 8, grafo no dirigido y ponderado con matriz de adyacencia. <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-05 (grafo no dirigido y ponderado con matriz de adyacencia) y RF-14.
 
 `Grafo` guarda los tiempos en `int[][] matriz`, los nombres en `String[] nombres` y el id de cada ruta en `String[][] idsRuta`. Como el grafo es no dirigido, cada ruta se escribe en `[i][j]` y en `[j][i]`. La ausencia de ruta se representa con `SIN_CONEXION = Integer.MAX_VALUE`, y la diagonal vale 0. Con 13 ubicaciones, la matriz ocupa 169 celdas y `getPeso(i, j)` responde en O(1). Los arreglos crecen duplicando su tamaño si se agregan ubicaciones. Para que "san jose" encuentre a "San José", las búsquedas ignoran tildes, mayúsculas y espacios extra. `CargadorGrafo` lee `rutas.json` con Gson, directo a arreglos, y rechaza ids repetidos, rutas duplicadas, tiempos menores o iguales a 0 y rutas de una ubicación a sí misma.
 
 ### 2. Dijkstra O(V²) con arreglos
-**Requerimiento:** RNF 10 (camino más corto con Dijkstra propio); restricción de no usar colecciones (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-07 (Dijkstra propio) y RNF-03 (sin colecciones de Java).
 
 `Dijkstra.calcular` usa tres arreglos (`dist[]`, `previo[]` y `visitado[]`), y en cada paso busca de forma lineal el vértice no visitado más cercano. Eso cuesta O(V²): con V = 13 son unas 169 comparaciones por ejecución, una cantidad despreciable. Una cola de prioridad daría O((V+E) log V), pero no se puede usar `PriorityQueue` y un heap propio agregaría código y riesgo sin ninguna ganancia práctica en un grafo de este tamaño. El algoritmo termina antes si el vértice más cercano es inalcanzable, y **nunca suma sobre `SIN_CONEXION`**, para evitar el desbordamiento. El resultado, `ResultadoDijkstra`, guarda las distancias y los previos hacia **todos** los vértices, y reconstruye cualquier camino recorriendo `previos[]` hacia atrás.
 
 ### 3. Destino más cercano y Dijkstra de nuevo tras cada entrega
-**Requerimiento:** RNF 10, Dijkstra se ejecuta de nuevo tras cada entrega desde la ubicación actual. <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RF-15, RF-16 y RNF-07 (Dijkstra se ejecuta de nuevo tras cada entrega desde la ubicación actual).
 
 `PlanificadorEntregas` aplica un algoritmo voraz:
 1. Ejecuta Dijkstra desde la ubicación actual.
@@ -57,22 +61,22 @@ El código está en `cr.ac.tec.convitec`, separado por responsabilidad:
 Dijkstra se ejecuta **una vez por parada**, no una vez por cada pedido, porque `ResultadoDijkstra` ya trae las distancias a todos los destinos. Si hay un empate, gana el pedido que aparece primero en el arreglo de pendientes, para que el resultado sea predecible. El vehículo no regresa a la sede. Los destinos inalcanzables se detectan al iniciar, con el primer Dijkstra: como el grafo es no dirigido, lo que no se alcanza desde la sede tampoco se alcanza desde ningún punto del recorrido. Esos pedidos quedan en `idsNoAlcanzables`, cada uno con su explicación (por ejemplo, "No hay ruta de Liberia a Cartago"), y no se lanza ninguna excepción. El algoritmo no garantiza el recorrido global más corto, y el enunciado lo acepta. Se ofrece paso a paso (`calcularSiguienteEntrega`) y completo (`planificarRecorridoCompleto`); el modo completo reutiliza el paso a paso.
 
 ### 4. Entregas agrupadas por destino
-**Requerimiento:** procedimiento de entregas del enunciado (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RF-17 (entregar juntos los pedidos del mismo destino).
 
 Si varios pedidos van al mismo destino, se entregan en la **misma** `ParadaEntrega` (`idsPedidos` contiene todos). Así no aparecen paradas de tramo 0 repetidas, y el tiempo de traslado de esos pedidos es el mismo.
 
 ### 5. El tiempo acumulado como tiempo de traslado
-**Requerimiento:** peores pedidos, con rendimiento = monto ÷ tiempo de traslado (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RF-24 (peores pedidos, con rendimiento = monto ÷ tiempo de traslado) y RF-18.
 
 El tiempo de traslado de un pedido es el `tiempoAcumulado` de su parada: los minutos desde que el vehículo salió de la sede hasta esa entrega, no solo el último tramo. Así, un pedido que espera al final del recorrido refleja todo lo que tardó. Un pedido entregado en la propia sede tiene tiempo 0, y para el rendimiento se cuenta como 1 minuto, para no dividir entre cero.
 
 ### 6. La venta se crea al entregar
-**Requerimiento:** registro de ventas con productos, cantidades, precio, monto, fecha y sede (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RF-21 (registrar la venta con productos, cantidades, precio, monto, fecha y sede).
 
 Un pedido se convierte en `Venta` cuando se **entrega**, no cuando se registra. `ServicioEntregas.registrarParada` pide el detalle a `IGestorPedidos` y crea una `Venta` con `idVenta = "V-" + idPedido`, `tiempoTraslado` = tiempo acumulado de la parada y `montoTotal` = suma de los subtotales. Después guarda la venta en `IRepositorioVentas` y marca el pedido como entregado. Cada parada es **todo o nada**: primero valida y crea todas sus ventas, y guarda solo si todas están bien. Las ventas no se duplican (`buscarPorIdPedido`). `Venta` y `DetalleVenta` son inmutables y validan sus datos.
 
 ### 7. MergeSort propio y estable
-**Requerimiento:** algoritmos de ordenamiento propios, sin ordenamientos de librería (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-06 (ordenamiento propio, sin `sort()`), RF-22, RF-23 y RF-24.
 
 `Ordenamiento.ordenar` es un MergeSort genérico que recibe un `Comparador<T>` propio (no `java.util.Comparator`) y devuelve un arreglo nuevo, sin modificar el original. Se eligió MergeSort por dos razones:
 - Es **O(n log n) en el peor caso**. QuickSort puede degradarse a O(n²) con datos ya ordenados, y el historial de ventas casi siempre llega ordenado por fecha.
@@ -84,7 +88,7 @@ Un pedido se convierte en `Venta` cuando se **entrega**, no cuando se registra. 
 - **Peores pedidos:** rendimiento ascendente, luego más tiempo de traslado, luego `idPedido`.
 
 ### 8. Topología de RabbitMQ
-**Requerimiento:** RNF 12–14, sedes independientes que se comunican por mensajes. <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-09, RNF-10 y RNF-11 (sedes independientes que se comunican solo por mensajes) y RF-05.
 
 La topología está definida en `TopologiaRabbit`:
 - **Exchange directo `convitec.directo`**: cada sede tiene la cola `convitec.sede.COD`, enlazada con la routing key = su código. Los mensajes dirigidos a una sede (`SOLICITAR_RESERVA`, `CONFIRMAR_RESERVA` y `LIBERAR_RESERVA`) llegan solo a ella.
@@ -95,7 +99,7 @@ La topología está definida en `TopologiaRabbit`:
 Ninguna sede lee los archivos de otra: todo lo que una sede necesita de otra viaja como `Mensaje` en JSON.
 
 ### 9. Protocolo reservar → confirmar o liberar
-**Requerimiento:** RNF 12–14 y la consistencia del inventario entre sedes (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RF-04, RF-07, RF-09 y RNF-20 (consistencia del inventario entre sedes).
 
 Un pedido con productos de otras sedes sigue un protocolo en dos fases:
 1. **Reservar** en cada sede (`solicitarReserva`). La sede aparta las unidades, y ningún otro pedido las puede tomar.
@@ -105,7 +109,7 @@ Un pedido con productos de otras sedes sigue un protocolo en dos fases:
 `IInventarioLocal.confirmar` y `liberar` deben ser **idempotentes**, para que un mensaje repetido o tardío no descuente ni devuelva dos veces. La orquestación del pedido es de la Persona 2 (servicio de pedidos), y la mensajería ofrece las operaciones.
 
 ### 10. Timeouts y expiration
-**Requerimiento:** RNF 12–14 y el manejo de casos especiales: sede caída o sin respuesta (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RF-09 y RNF-15 (manejo de errores de comunicación: sede caída o sin respuesta).
 
 - `solicitarReserva` **espera** la respuesta hasta `reserva.timeoutMs` (5000 ms). La espera la hace `RespuestasPendientes` con `synchronized`, `wait` y `notifyAll`, sin `CompletableFuture` ni colecciones concurrentes.
 - Si el tiempo se vence, devuelve `exito = false` con "Sede no respondió a tiempo", y nunca lanza excepciones por problemas de red.
@@ -116,12 +120,12 @@ Un pedido con productos de otras sedes sigue un protocolo en dos fases:
 El detalle está en el [diagrama de secuencia d](secuencias.md#d-una-sede-que-no-responde-timeout).
 
 ### 11. Mensajes con ack manual
-**Requerimiento:** RNF 12–14 y la robustez ante mensajes mal formados (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-10 y RNF-15 (robustez ante mensajes mal formados).
 
 Las colas se consumen con `autoAck = false`, y `basicAck` se hace **después** de procesar el mensaje, con `basicQos(1)`. Así cada sede procesa un mensaje a la vez y en orden, lo que el punto 10 necesita. Un mensaje mal formado, sin tipo o dirigido a otra sede se registra en `System.err` y se confirma (ack) igual, para que un mensaje malo no tumbe la sede ni se reintente sin fin. `ProcesadorMensajes` no conoce RabbitMQ (recibe un `Mensaje` y devuelve la respuesta), así que su lógica se prueba sin broker. Para publicar se usa un canal separado protegido con `synchronized`, porque un `Channel` no es seguro entre hilos, y las respuestas usan su propio canal, para que una espera no bloquee su entrega.
 
 ### 12. Configuración por `.properties` sin `java.util.Properties`
-**Requerimiento:** ejecución en al menos 2 computadoras; restricción de no usar colecciones (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-09 (ejecución en al menos 2 computadoras) y RNF-03 (sin colecciones de Java).
 
 Cada sede tiene su archivo `sedes/sede-COD.properties`, con código, nombre, puerto HTTP, host, puerto, usuario y clave de RabbitMQ, timeout y carpeta de datos. `ConfigSede` lo lee con un lector propio en UTF-8, por dos razones:
 - `java.util.Properties` es un `Hashtable`, es decir, una colección.
@@ -130,24 +134,30 @@ Cada sede tiene su archivo `sedes/sede-COD.properties`, con código, nombre, pue
 Para desplegar en otra computadora se usa `--config` con un archivo externo, y se cambia `rabbit.host` sin recompilar. La variable de entorno `CONVITEC_RABBIT_CLAVE` reemplaza la clave, para que la clave real no se suba al repositorio.
 
 ### 13. Contratos en `servicios` para desacoplar a las 3 integrantes
-**Requerimiento:** POO y separación entre lógica, modelo y persistencia (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-01 (programación orientada a objetos) y RNF-02 (separación entre interfaz, lógica, estructuras y persistencia).
 
 Los módulos se conectan solo por interfaces:
 - **Contratos que implementa la Persona 2:** `IInventarioLocal`, `ICatalogoGlobal`, `IGestorPedidos` e `IRepositorioVentas`.
 - **Servicios para la Persona 1:** `IMensajeria`, `IServicioRutas` e `IServicioEstadisticas`.
 
-Así cada integrante pudo avanzar sin esperar a las otras: mientras el código de la Persona 2 no existe, hay implementaciones de demostración (paquete `demo`) y objetos falsos en las pruebas. Todo se conecta en un solo punto, `Sede.conDemostracion`, donde la Persona 2 cambia tres líneas, y `SedeArranqueTest` verifica que la sede siga arrancando después del cambio. Quedan tres ciclos entre `servicios` y los paquetes que lo implementan; en [arquitectura.md](arquitectura.md#c-paquetes-y-dependencias) se explica su causa y cómo resolverlos.
+Así cada integrante pudo avanzar sin esperar a las otras: mientras el código de la Persona 2 no existía, se usaron implementaciones de demostración (paquete `demo`) y objetos falsos en las pruebas. Hoy todo se conecta en un solo punto, `Sede.conInventarioReal`, que recupera el catálogo, el inventario, los pedidos y las ventas desde los archivos de la sede antes de conectar la mensajería, y `SedeArranqueTest` verifica que la sede arranque y se restaure correctamente. Las clases de `demo` se conservan solo para algunas pruebas. Quedan cuatro ciclos entre paquetes (tres entre `servicios` y los paquetes que lo implementan, y uno entre `catalogo` y `estructuras`); en [arquitectura.md](arquitectura.md#c-paquetes-y-dependencias) se explica su causa y cómo resolverlos.
 
 ### 14. Sin colecciones de Java
-**Requerimiento:** restricción del enunciado de no usar colecciones de Java ni ordenamientos de librería (número por confirmar). <!-- TODO DI1: actualizar IDs -->
+**Requerimiento:** RNF-03 (sin colecciones de Java) y RNF-06 (sin ordenamientos de librería).
 
 Todo se implementa con arreglos nativos:
 - Las estructuras que crecen duplican su tamaño y copian los elementos a mano (`Grafo`, `RepositorioVentasMemoria`, `RespuestasPendientes` y los acumuladores de `ServicioEstadisticas`).
-- Las búsquedas son lineales, porque con 13 ubicaciones y las ventas de una sede bastan.
+- El catálogo, el inventario, las reservas, las cuentas y las sesiones se indexan con el árbol AVL propio (`catalogo.AVLTree` y `estructuras.ArbolAVL`).
+- Las búsquedas en el grafo y en las ventas son lineales, porque con 13 ubicaciones y las ventas de una sede bastan.
 - Gson deserializa a arreglos (`RutaDTO[]`), nunca a `List`.
 - Los getters de arreglos devuelven copias, para mantener la inmutabilidad.
 
-La única importación de `java.util` en el código es `java.util.concurrent.TimeoutException`, una excepción del cliente de RabbitMQ que hay que atrapar y que no es una colección.
+El código no importa ninguna colección de `java.util` (`List`, `Map`, `Set`, `Queue`…). Las pocas importaciones de ese paquete son utilidades que no almacenan elementos:
+- `TimeoutException`, una excepción del cliente de RabbitMQ que hay que atrapar;
+- `Base64` y `Locale`, para codificar las contraseñas cifradas y normalizar los nombres de usuario;
+- `Predicate` y `Supplier`, interfaces funcionales para pasar una validación o un generador como parámetro;
+- `ScheduledExecutorService`, que reintenta cada 5 segundos las liberaciones pendientes en un hilo aparte;
+- en `MinHeap`, `Arrays.copyOf` para agrandar su arreglo, y `Comparator`, `Objects` y `NoSuchElementException`.
 
 ## Interfaz web, API REST y acceso (Persona 1)
 
