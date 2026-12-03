@@ -12,7 +12,7 @@ Este documento explica el diseño y las decisiones que lo justifican. Los requer
 | [UML-clases.md](UML-clases.md) | Diagrama UML de clases de todo el sistema |
 | [DI2-DI4-alternativas.md](DI2-DI4-alternativas.md) | Alternativas para la estructura del catálogo (árbol AVL frente a árbol B) y su comparación |
 
-**Estado.** Todo el sistema está implementado y probado, con 327 pruebas JUnit sin fallas: el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque (Sofía); el catálogo, el inventario, los pedidos y la persistencia (María); y la interfaz web, la API REST y el control de acceso (Mariel). La validación de cada requerimiento está en el [DI4](DI4-validacion.md).
+**Estado.** Todo el sistema está implementado y probado, con 324 pruebas JUnit sin fallas: el grafo, Dijkstra, el planificador de entregas, las ventas, las estadísticas, la mensajería, la configuración y el arranque (Sofía); el catálogo, el inventario, los pedidos y la persistencia (María); y la interfaz web, la API REST y el control de acceso (Mariel). La validación de cada requerimiento está en el [DI4](DI4-validacion.md).
 
 ## Organización
 
@@ -156,8 +156,7 @@ El código no importa ninguna colección de `java.util` (`List`, `Map`, `Set`, `
 - `TimeoutException`, una excepción del cliente de RabbitMQ que hay que atrapar;
 - `Base64` y `Locale`, para codificar las contraseñas cifradas y normalizar los nombres de usuario;
 - `Predicate` y `Supplier`, interfaces funcionales para pasar una validación o un generador como parámetro;
-- `ScheduledExecutorService`, que reintenta cada 5 segundos las liberaciones pendientes en un hilo aparte;
-- en `MinHeap`, `Arrays.copyOf` para agrandar su arreglo, y `Comparator`, `Objects` y `NoSuchElementException`.
+- `ScheduledExecutorService`, que reintenta cada 5 segundos las liberaciones pendientes en un hilo aparte.
 
 ## Interfaz web, API REST y acceso (Mariel)
 
