@@ -33,7 +33,6 @@ classDiagram
     class ArbolAVL
     class AlmacenArchivos
     class Ordenamiento
-    class MinHeap
     class RespuestasPendientes
     class MensajeriaRabbit
     class ProcesadorMensajes
@@ -246,15 +245,6 @@ classDiagram
         -Nodo izquierdo
         -Nodo derecho
     }
-    class MinHeap {
-        -Object[] elementos
-        -int tamano
-        +insertar(T elemento) void
-        +verMinimo() T
-        +extraerMinimo() T
-        +estaVacio() boolean
-        +getTamano() int
-    }
     class CatalogoGlobal
     class InventarioLocal
     class ServicioAcceso
@@ -276,7 +266,7 @@ classDiagram
     NodoPendiente --> Pedido : pedido
 ```
 
-`ArbolAVL<K,V>` es un subtipo vacío de `catalogo.AVLTree<K,V>`; el nodo privado está declarado en `AVLTree`, no en `ArbolAVL`. Los parámetros genéricos se expresan en esta nota para mantener compatibilidad con los parsers Mermaid de IntelliJ. `CatalogoGlobal` instancia `ArbolAVL<String, Producto>` y `ArbolAVL<String, Integer>`; `InventarioLocal` instancia `ArbolAVL<String, Existencia>` y `ArbolAVL<String, Integer>`. `MinHeap<T>` recibe un `Comparator<? super T>` en su constructor, pero no se dibuja ese tipo de biblioteca ni existe una clase `Criterio` del proyecto. `Dijkstra` implementa su búsqueda con arreglos y no usa `MinHeap`. `ServicioPedidos` mantiene sus pedidos pendientes mediante una cadena privada de `NodoPendiente`; no hay una clase reutilizable `ListaEnlazada` ni `Cola`.
+`ArbolAVL<K,V>` es un subtipo vacío de `catalogo.AVLTree<K,V>`; el nodo privado está declarado en `AVLTree`, no en `ArbolAVL`. Los parámetros genéricos se expresan en esta nota para mantener compatibilidad con los parsers Mermaid de IntelliJ. `CatalogoGlobal` instancia `ArbolAVL<String, Producto>` y `ArbolAVL<String, Integer>`; `InventarioLocal` instancia `ArbolAVL<String, Existencia>` y `ArbolAVL<String, Integer>`. `Dijkstra` implementa su búsqueda con arreglos (`dist`, `previo` y `visitado`), sin una cola de prioridad. `ServicioPedidos` mantiene sus pedidos pendientes mediante una cadena privada de `NodoPendiente`; no hay una clase reutilizable `ListaEnlazada` ni `Cola`.
 
 ## 4. Catálogo, inventario y pedidos
 
