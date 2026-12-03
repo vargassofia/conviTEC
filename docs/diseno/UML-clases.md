@@ -1,6 +1,6 @@
 # UML de clases de ConviTEC
 
-Estos diagramas reflejan las clases de `src/main/java` del repositorio actual y priorizan el flujo de producción de una sede (`Main` crea `Sede.conInventarioReal`). No se dibujan dependencias UML hacia `java.util` ni bibliotecas externas; se conservan tipos del JDK cuando aparecen en firmas relevantes. El paquete `demo` y la capa web/API se excluyen del dibujo por el alcance solicitado; las diferencias con el código se registran al final.
+Estos diagramas reflejan las clases de `src/main/java` del repositorio actual y priorizan el flujo de producción de una sede (`Main` crea `Sede.conInventarioReal`). No se dibujan dependencias UML hacia `java.util` ni bibliotecas externas; se conservan tipos del JDK cuando aparecen en firmas relevantes. El paquete `demo` y la capa web/API se excluyen del dibujo por el alcance solicitado.
 
 ## 1. Vista general
 
@@ -31,7 +31,6 @@ classDiagram
     class ArbolAVL
     class AlmacenArchivos
     class Ordenamiento
-    class MinHeap
     class RespuestasPendientes
     class MensajeriaRabbit
     class ProcesadorMensajes
@@ -236,15 +235,6 @@ classDiagram
         -Nodo izquierdo
         -Nodo derecho
     }
-    class MinHeap {
-        -Object[] elementos
-        -int tamano
-        +insertar(T elemento) void
-        +verMinimo() T
-        +extraerMinimo() T
-        +estaVacio() boolean
-        +getTamano() int
-    }
     class CatalogoGlobal
     class InventarioLocal
     class ServicioAcceso
@@ -266,7 +256,7 @@ classDiagram
     NodoPendiente --> Pedido : pedido
 ```
 
-`ArbolAVL<K,V>` es un subtipo vacío de `catalogo.AVLTree<K,V>`; el nodo privado está declarado en `AVLTree`, no en `ArbolAVL`. Los parámetros genéricos se expresan en esta nota para mantener compatibilidad con los parsers Mermaid de IntelliJ. `CatalogoGlobal` instancia `ArbolAVL<String, Producto>` y `ArbolAVL<String, Integer>`; `InventarioLocal` instancia `ArbolAVL<String, Existencia>` y `ArbolAVL<String, Integer>`. `MinHeap<T>` recibe un `Comparator<? super T>` en su constructor, pero no se dibuja ese tipo de biblioteca ni existe una clase `Criterio` del proyecto. `Dijkstra` implementa su búsqueda con arreglos y no usa `MinHeap`. `ServicioPedidos` mantiene sus pedidos pendientes mediante una cadena privada de `NodoPendiente`; no hay una clase reutilizable `ListaEnlazada` ni `Cola`.
+`ArbolAVL<K,V>` es un subtipo vacío de `catalogo.AVLTree<K,V>`; el nodo privado está declarado en `AVLTree`, no en `ArbolAVL`. Los parámetros genéricos se expresan en esta nota para mantener compatibilidad con los parsers Mermaid de IntelliJ. `CatalogoGlobal` instancia `ArbolAVL<String, Producto>` y `ArbolAVL<String, Integer>`; `InventarioLocal` instancia `ArbolAVL<String, Existencia>` y `ArbolAVL<String, Integer>`. `ServicioPedidos` mantiene sus pedidos pendientes mediante una cadena privada de `NodoPendiente`; no hay una clase reutilizable `ListaEnlazada` ni `Cola`.
 
 ## 4. Catálogo, inventario y pedidos
 
@@ -1113,7 +1103,7 @@ classDiagram
     ConsolaSede ..> ComandoConsola : interpreta entrada
 ```
 
-El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción, `Main` inicia la web/API además de `ConsolaSede`; la capa web se deja fuera del modelo por el alcance pedido, aunque sí existe en el código actual (ver inconsistencias).
+El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción, `Main` inicia la web/API además de `ConsolaSede`; la capa web se deja fuera del modelo por el alcance pedido.
 
 ## Leyenda
 
@@ -1160,19 +1150,6 @@ El cliente RabbitMQ y Gson se omiten como dependencias externas. En producción,
 | `PersistenciaSede` | composición | `AlmacenArchivos` | La persistencia crea y conserva el almacén de su carpeta. |
 | `RepositorioVentasArchivo` | asociación | `AlmacenArchivos` | Reutiliza el almacén expuesto por `PersistenciaSede` para su archivo `ventas.json`. |
 | `Sede` | asociación de callback | `OyenteCambios*` | Conecta las notificaciones de cambios de catálogo/inventario/pedidos con guardados locales. |
-
-## Inconsistencias y observaciones del código actual
-
-- Los paquetes del código no coinciden exactamente con el contexto: el inventario/catálogo está en `catalogo`, y también existen paquetes `acceso` y `web`.
-- La interfaz web y la API REST sí están implementadas en `web` y `Main` crea `ServidorWeb`; se omitieron deliberadamente porque el alcance del diagrama pide no incluirlas.
-- `Main` usa `Sede.conInventarioReal`. La fábrica `conDemostracion` y las clases del paquete `demo` siguen presentes por compatibilidad/pruebas, pero no son el camino de arranque real y no se dibujan.
-- Los siete contratos solicitados tienen implementadores reales: `InventarioLocal`, `CatalogoGlobal`, `ServicioPedidos`, `RepositorioVentasArchivo`, `ServicioRutas`, `ServicioEstadisticas` y `MensajeriaRabbit`. `RepositorioVentasMemoria` es una implementación adicional usada por la fábrica de demostración.
-- No existen `ListaEnlazada`, `Cola`, `Criterio` ni `RecuperacionSede`. `MinHeap` sí existe, pero no tiene usuarios en producción; Dijkstra usa arreglos. `ArbolAVL` solo extiende `catalogo.AVLTree`, cuya clase contiene el nodo privado.
-- No hay una interfaz común `OyenteCambios`: los contratos existentes son `OyenteCambiosCatalogo`, `OyenteCambiosInventario` y `OyenteCambiosPedidos`, además de `OyenteLiberacionesPendientes`.
-- `ServicioPedidos` usa las clases concretas `InventarioLocal` y `CatalogoGlobal`, pese a que ambas implementan interfaces; la inversión de dependencias en este límite es parcial. `ServicioInventario` también recibe esas clases concretas.
-- Hay ciclos de dependencias de paquetes: `estructuras.ArbolAVL` hereda de `catalogo.AVLTree`, mientras `catalogo` usa `estructuras.ArbolAVL`; además, contratos en `servicios` importan tipos concretos de `rutas`, `estadisticas` y `mensajeria` (`ResultadoRuta`, solicitudes/paradas/recorridos, resultados estadísticos y `RespuestaReserva`).
-- Existen clases públicas `persistencia.Registro*` que ofrecen conversiones, pero el flujo de persistencia activo usa DTOs privados anidados con nombres equivalentes. Esto duplica representaciones y deja las clases públicas sin referencias desde la ruta de producción.
-- La persistencia de inventario, pedidos y ventas usa la carpeta configurada para la sede; la sincronización de stock entre sedes ocurre mediante mensajes RabbitMQ, sin abrir ni consultar los archivos de otra sede.
 
 ## Defensa de las decisiones de diseño
 
