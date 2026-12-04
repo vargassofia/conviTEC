@@ -1,14 +1,22 @@
 package cr.ac.tec.convitec.app;
 
+import cr.ac.tec.convitec.acceso.ServicioAcceso;
 import cr.ac.tec.convitec.config.ConfigException;
 import cr.ac.tec.convitec.config.ConfigSede;
+import cr.ac.tec.convitec.entregas.ServicioEntregas;
 import cr.ac.tec.convitec.grafo.GrafoException;
 import cr.ac.tec.convitec.mensajeria.MensajeriaException;
+import cr.ac.tec.convitec.persistencia.PersistenciaException;
+import cr.ac.tec.convitec.web.PedidosFuentePendientes;
+import cr.ac.tec.convitec.web.ServiciosWeb;
+import cr.ac.tec.convitec.web.ServidorWeb;
+import cr.ac.tec.convitec.web.ServidorWebException;
 
 import java.io.BufferedReader;
 import java.io.Console;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
+import java.nio.file.Path;
 
 /**
  * Punto de entrada de una sede.
@@ -16,7 +24,9 @@ import java.nio.charset.Charset;
  *   java -jar target/convitec-sede.jar ALA
  *   java -jar target/convitec-sede.jar ALA --config mi-sede-ALA.properties
  *
- * Códigos de salida: 0 = normal, 1 = error de configuración o broker no disponible,
+ * Al arrancar conecta la mensajería, abre la interfaz web en http.puerto y deja la consola de prueba.
+ *
+ * Códigos de salida: 0 = normal, 1 = error de configuración, broker no disponible o puerto HTTP ocupado,
  * 2 = argumentos inválidos.
  */
 public final class Main {
@@ -42,7 +52,7 @@ public final class Main {
         Sede sede;
         try {
             config = argumentos.cargarConfiguracion();
-            sede = Sede.conDemostracion(config);
+            sede = Sede.conInventarioReal(config);
         } catch (ConfigException | GrafoException | IllegalArgumentException e) {
             System.err.println("Error de configuración: " + e.getMessage());
             return 1;
@@ -63,19 +73,54 @@ public final class Main {
             return 1;
         }
 
-        Runtime.getRuntime().addShutdownHook(new Thread(sede::cerrar, "cerrar-sede-" + config.getCodigo()));
+        // Interfaz web + API REST en config.getPuertoHttp() (LIB 8081, ALA 8082, SJO 8083, LIM 8084).
+        // El servidor atiende en su propio hilo; la consola sigue en este.
+        // Usa los servicios reales de la sede. Las entregas registran las ventas en el mismo repositorio que
+        // usan las estadísticas. Las cuentas de la web se guardan en datos/COD/acceso/ (ver acceso/ServicioAcceso).
+        ServidorWeb servidorWeb;
+        ServicioAcceso acceso;
+        try {
+            ServicioEntregas entregas = new ServicioEntregas(config.getNombre(), sede.getServicioPedidos(),
+                    sede.getRepositorioVentas());
+            acceso = new ServicioAcceso(config.getCodigo(), Path.of(config.getCarpetaDatos()));
+            servidorWeb = new ServidorWeb(new ServiciosWeb(config, sede.getGrafo(), sede.getServicioRutas(),
+                    new PedidosFuentePendientes(sede.getServicioPedidos()), entregas,
+                    sede.getServicioInventario(), sede.getServicioPedidos(), sede.getEstadisticas()), acceso);
+            servidorWeb.iniciar();
+        } catch (ServidorWebException | PersistenciaException | IllegalArgumentException e) {
+            System.err.println("No se pudo iniciar la interfaz web: " + e.getMessage());
+            sede.cerrar();
+            return 1;
+        }
 
-        // TODO PERSONA 1: arrancar aquí el servidor HTTP (API REST + interfaz web) en config.getPuertoHttp()
-        //   (LIB 8081, ALA 8082, SJO 8083, LIM 8084), DESPUÉS de sede.iniciar(). Los servicios salen de los
-        //   getters de Sede: getServicioRutas(), getEstadisticas(), getMensajeria(), getInventario(), etc.
-        //   Si se deja también la consola, correr el servidor en otro hilo; al salir, detenerlo antes de
-        //   sede.cerrar(). Si el puerto está ocupado, mostrar un mensaje claro y devolver 1.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> apagar(servidorWeb, sede),
+                "cerrar-sede-" + config.getCodigo()));
+
+        System.out.println("Interfaz web lista: " + servidorWeb.getUrl()
+                + "  (desde otra computadora: http://<IP-de-esta-computadora>:" + config.getPuertoHttp() + ")");
+
+        if (acceso.necesitaInstalacion()) {
+            System.out.println();
+            System.out.println("Esta sede todavía no tiene cuentas para la web.");
+            System.out.println("Abra " + servidorWeb.getUrl() + " y use este código de acceso para crear la primera:");
+            System.out.println();
+            System.out.println("    " + acceso.generarCodigoAcceso() + "    (sirve una sola vez, vence en 60 minutos;"
+                    + " para otro, escriba codigo-acceso)");
+            System.out.println();
+        }
 
         ConsolaSede consola = new ConsolaSede(sede,
                 new BufferedReader(new InputStreamReader(System.in, charsetConsola())), System.out);
+        consola.setGeneradorCodigoAcceso(acceso::generarCodigoAcceso);
         consola.ejecutar();
-        sede.cerrar();
+        apagar(servidorWeb, sede);
         return 0;
+    }
+
+    /** Primero se detiene la web (para no recibir pedidos nuevos) y luego la mensajería. Seguro si se repite. */
+    private static void apagar(ServidorWeb servidorWeb, Sede sede) {
+        servidorWeb.detener();
+        sede.cerrar();
     }
 
     /** En Windows la consola no siempre es UTF-8: se usa el charset de la consola si existe. */
